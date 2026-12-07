@@ -271,6 +271,23 @@ const RealmMiniMap: React.FC<{ snap: HudSnapshot }> = ({ snap }) => {
             );
           })}
 
+          {/* Twist hazards & mana wells */}
+          {(mm.hazards ?? []).map((hz, hi) => {
+            const [px, py] = project(hz.x, hz.z);
+            return (
+              <circle
+                key={`hz-${hi}`}
+                cx={px}
+                cy={py}
+                r="3.6"
+                fill="none"
+                stroke={snap.twist?.color ?? '#ff6a2a'}
+                strokeWidth="1.4"
+                className="mm-hazard"
+              />
+            );
+          })}
+
           {/* Neutral Treasure Camps */}
           {mm.camps.map((cp, ci) => {
             const [px, py] = project(cp.x, cp.z);
@@ -642,6 +659,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <Compass size={11} color="#d7a66d" /> {snap.campsRemaining} Raider Camp
               {snap.campsRemaining === 1 ? '' : 's'}
             </span>
+          )}
+        </div>
+      )}
+
+      {/* Realm Twist & Royal Decree Panel */}
+      {snap.twist && (
+        <div className="twist-panel" style={{ ['--twist-color' as string]: snap.twist.color }}>
+          <div className="twist-head">
+            <span className="twist-dot" />
+            <span className="twist-name">{snap.twist.name}</span>
+          </div>
+          <div className="twist-status">{snap.twist.status}</div>
+          <div className="twist-detail">{snap.twist.detail}</div>
+          {snap.objective && (
+            <div className="decree-card">
+              <div className="decree-kicker">
+                ROYAL DECREE {snap.objective.index}/{snap.objective.total}
+              </div>
+              <div className="decree-title">{snap.objective.title}</div>
+              <div className="decree-reward">Reward: {snap.objective.reward}</div>
+            </div>
           )}
         </div>
       )}

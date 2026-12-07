@@ -3,7 +3,10 @@ import { sound } from './audio';
 import {
   ACHIEVEMENTS,
   BUILDING_DEFS,
+  CHALLENGES,
   DIFFICULTY_MODIFIERS,
+  ENDLESS_MUTATIONS,
+  evaluateChallenge,
   DRAFT_POOL,
   ENEMY_SPECS,
   LEVELS,
@@ -26,6 +29,8 @@ import {
   createEnemyMesh,
   createExplosiveBarrelMesh,
   createIslandDiorama,
+  createManaWellMesh,
+  createMeteorWarningMesh,
   createMiniBar,
   createRockNodeMesh,
   createRuneShrineMesh,
@@ -59,7 +64,10 @@ import type {
   MagicSchool,
   MinimapSnapshot,
   NightWave,
+  ObjectiveStatus,
   Resources,
+  RunContext,
+  TwistStatus,
   RuneInventory,
   RunStats,
   SaveProfile,
@@ -200,6 +208,36 @@ interface EnemyUnit {
   bar: { group: THREE.Group; fill: THREE.Mesh };
   dead: boolean;
   bobPhase: number;
+  abilityTimer: number;
+  armor: number;
+  risen: boolean;
+}
+
+interface MeteorStrike {
+  x: number;
+  z: number;
+  timer: number;
+  maxTimer: number;
+  radius: number;
+  warn: THREE.Group;
+  rock: THREE.Mesh;
+}
+
+interface ManaWell {
+  id: string;
+  x: number;
+  z: number;
+  school: MagicSchool;
+  mesh: THREE.Group;
+  collected: boolean;
+}
+
+interface DecreeDef {
+  title: string;
+  reward: string;
+  check: (eng: GameEngine) => boolean;
+  progress?: (eng: GameEngine) => string;
+  grant: (eng: GameEngine) => void;
 }
 
 interface Projectile {
@@ -433,6 +471,28 @@ export class GameEngine {
   private resourcesGathered = 0;
   private endStats: RunStats | null = null;
   private showHint = true;
+
+  // Challenge telemetry
+  public wallsBuilt = 0;
+  private buildingsLost = 0;
+  private buildingsLostTonight = 0;
+  private heroFalls = 0;
+  private campsTotal = 0;
+  private maxAttunedTowers = 0;
+  private wellsCollected = 0;
+  private titheEarned = 0;
+  private holyKills = 0;
+  public draftsPicked = 0;
+  public upgradesDone = 0;
+
+  // Level twist state
+  private meteors: MeteorStrike[] = [];
+  private meteorTimer = 6;
+  private wells: ManaWell[] = [];
+  private mutations: string[] = [];
+  private risenCount = 0;
+  private risenTonight = 0;
+  private decreesDone: boolean[] = [];
 
   // Loop
   private rafId = 0;
@@ -669,6 +729,25 @@ export class GameEngine {
     this.resourcesGathered = 0;
     this.showHint = true;
     this.buffs = createDefaultBuffs();
+    this.dashMaxCooldown = 3.2;
+    this.wallsBuilt = 0;
+    this.buildingsLost = 0;
+    this.buildingsLostTonight = 0;
+    this.heroFalls = 0;
+    this.campsTotal = 0;
+    this.maxAttunedTowers = 0;
+    this.wellsCollected = 0;
+    this.titheEarned = 0;
+    this.holyKills = 0;
+    this.draftsPicked = 0;
+    this.upgradesDone = 0;
+    this.meteors = [];
+    this.meteorTimer = 6;
+    this.wells = [];
+    this.mutations = [];
+    this.risenCount = 0;
+    this.risenTonight = 0;
+    this.decreesDone = [];
 
     const bountiful = modifiers.includes('bountiful');
     this.resources = {
@@ -784,6 +863,7 @@ export class GameEngine {
 
     // Reset player-built tower telemetry after placing the 2 kingdom starter towers
     this.towersBuilt = 0;
+    this.wallsBuilt = 0;
 
     // Add 2 core villagers alongside the cottage workers (6 total, bustling village feel!)
     for (let i = 0; i < 2; i++) {
@@ -813,11 +893,25 @@ export class GameEngine {
     this.rallyFlagMesh.visible = false;
     this.worldGroup.add(this.rallyFlagMesh);
 
+    this.campsTotal = new Set(
+      this.enemies.filter((e) => e.isNeutral && e.campId > 0).map((e) => e.campId)
+    ).size;
+    if (def.twist.id === 'mana_wells') this.spawnManaWells(3);
+
     this.currentWave = this.getWaveForNight(1);
     this.camTarget.set(0, 0.5, 4);
     this.camZoom = 34;
     this.applyAtmosphere(0);
     this.showBanner(`DAY 1 — ${def.name.toUpperCase()}`, 3.2);
+    window.setTimeout(() => {
+      if (this.phase === 'menu' || this.level.id !== def.id) return;
+      this.callbacks.onToast({
+        id: uid('twist'),
+        title: `Realm Twist: ${def.twist.name}`,
+        subtitle: def.twist.description,
+        accent: def.twist.color,
+      });
+    }, 1400);
     sound.setMusicMode('day');
     this.emitSnapshot();
   }
@@ -932,8 +1026,30 @@ export class GameEngine {
       if (card.buffKey === 'gatherer_yield') {
         this.buffs.gathererYield += card.buffAmount;
       }
+      if (card.buffKey === 'tower_range') {
+        this.buffs.towerRange += card.buffAmount;
+      }
+      if (card.buffKey === 'wall_masonry') {
+        this.buffs.wallHp += card.buffAmount;
+        for (const b of this.buildings) {
+          if (b.type === 'wall') {
+            b.maxHp = Math.round(b.maxHp * (1 + card.buffAmount));
+            b.hp = b.maxHp;
+            b.destroyed = false;
+            b.mesh.visible = true;
+            this.triggerScaffolding(b, 1.0);
+          }
+        }
+      }
+      if (card.buffKey === 'hero_vitality') {
+        this.buffs.heroHp += card.buffAmount;
+        this.dashMaxCooldown *= 0.8;
+        this.recomputeHeroMaxHp();
+        this.heroHp = this.heroMaxHp;
+      }
     }
 
+    this.draftsPicked += 1;
     this.draftReady = false;
     this.draftOpen = false;
     this.draftCards = [];
@@ -969,6 +1085,10 @@ export class GameEngine {
     if (b.runes.length === 3) {
       this.unlockAchievement('fully_attuned');
     }
+    this.maxAttunedTowers = Math.max(
+      this.maxAttunedTowers,
+      this.buildings.filter((t) => t.type === 'tower' && !t.destroyed && t.runes.length >= 3).length
+    );
 
     // Spawn Crystal Tower Golem if this tower became a Golem Forge!
     this.syncTowerGolem(b);
@@ -996,6 +1116,7 @@ export class GameEngine {
     if (!cost || !this.canAfford(cost)) return;
     this.spend(cost);
     b.tier += 1;
+    this.upgradesDone += 1;
     const baseHp = BUILDING_DEFS[b.type].maxHp;
     const hpBoost = b.type === 'castle' ? 420 : Math.round(baseHp * 0.55);
     b.maxHp += hpBoost;
@@ -1128,7 +1249,7 @@ export class GameEngine {
         if (e.dead) continue;
         const d = Math.hypot(e.x - this.heroX, e.z - this.heroZ);
         if (d <= radius) {
-          this.damageEnemy(e, dmg, null);
+          this.damageEnemy(e, dmg, null, 'arcane');
           if (d > 0.1 && !ENEMY_SPECS[e.kind].isBoss) {
             const push = 3.2;
             e.x += ((e.x - this.heroX) / d) * push;
@@ -1149,7 +1270,7 @@ export class GameEngine {
       this.shakeMag = Math.max(this.shakeMag, 0.4);
       for (const e of this.enemies) {
         if (!e.dead && Math.hypot(e.x - tx, e.z - tz) <= 4.8) {
-          this.damageEnemy(e, dmg, null);
+          this.damageEnemy(e, dmg, null, 'holy');
         }
       }
       this.checkBarrelBlastAt(tx, tz, 4.4);
@@ -1423,6 +1544,8 @@ export class GameEngine {
     this.campfires = [];
     this.worldLabels = [];
     this.spawnQueue = [];
+    this.meteors = [];
+    this.wells = [];
     this.heroMesh = null;
     this.heroLight = null;
     this.draftCircleMesh = null;
@@ -1736,6 +1859,7 @@ export class GameEngine {
       const add = def.soldiersAdded ?? 3;
       for (let i = 0; i < add; i++) this.spawnSoldierForBarracks(entity);
     }
+    if (type === 'wall' && this.phase !== 'menu') this.wallsBuilt += 1;
     if (type === 'tower' && this.phase !== 'menu') {
       this.towersBuilt += 1;
       const aliveTowers = this.buildings.filter((b) => b.type === 'tower').length;
@@ -1922,8 +2046,13 @@ export class GameEngine {
     const spdMod = this.activeModifiers.includes('swift_night') ? 1.2 : 1;
     const endlessScale = this.level.isEndless ? 1 + (this.night - 1) * 0.14 : 1 + (this.night - 1) * 0.08;
     const neutralScale = isNeutral ? 0.72 : 1;
+    const mut = (id: string) => (isNeutral ? 0 : this.mutations.filter((m) => m === id).length);
+    const mutHp = 1 + mut('thick_hide') * 0.25;
+    const mutSpd = 1 + mut('frenzy') * 0.12;
+    const mutDmg = 1 + mut('savagery') * 0.25;
+    const armor = Math.min(0.8, (spec.armor ?? 0) + mut('iron_skin') * 0.15);
 
-    const maxHp = Math.round(spec.hp * hpMod * endlessScale * neutralScale);
+    const maxHp = Math.round(spec.hp * hpMod * endlessScale * neutralScale * mutHp);
     const mesh = createEnemyMesh(kind);
     mesh.position.set(x, getTerrainHeight(x, z), z);
     this.worldGroup.add(mesh);
@@ -1938,8 +2067,8 @@ export class GameEngine {
       z,
       hp: maxHp,
       maxHp,
-      speed: spec.speed * (isNeutral ? 0.85 : spdMod),
-      damage: Math.round(spec.damage * (isNeutral ? 0.7 : 1 + (this.night - 1) * 0.06)),
+      speed: spec.speed * (isNeutral ? 0.85 : spdMod) * mutSpd,
+      damage: Math.round(spec.damage * (isNeutral ? 0.7 : 1 + (this.night - 1) * 0.06) * mutDmg),
       attackRate: spec.attackRate,
       range: spec.range,
       radius: spec.radius,
@@ -1959,6 +2088,9 @@ export class GameEngine {
       bar,
       dead: false,
       bobPhase: Math.random() * Math.PI * 2,
+      abilityTimer: 1.5 + Math.random(),
+      armor,
+      risen: false,
     });
   }
 
@@ -2000,6 +2132,19 @@ export class GameEngine {
     this.currentWave = wave;
     this.spawnQueue = [];
     this.waveElapsed = 0;
+    this.buildingsLostTonight = 0;
+    this.risenTonight = 0;
+    this.meteorTimer = 4.5;
+    if (this.level.twist.id === 'mutations' && this.night % 3 === 0) {
+      const m = ENDLESS_MUTATIONS[Math.floor(Math.random() * ENDLESS_MUTATIONS.length)];
+      this.mutations.push(m.id);
+      this.callbacks.onToast({
+        id: uid('mut'),
+        title: `Mutation: ${m.name}`,
+        subtitle: m.desc,
+        accent: '#ff6f8a',
+      });
+    }
 
     const bloodMoon = this.activeModifiers.includes('blood_moon');
     for (const grp of wave.groups) {
@@ -2035,6 +2180,38 @@ export class GameEngine {
       for (const r of this.currentWave.runeReward) {
         this.runes[r] += 1;
       }
+    }
+
+    // Level twist dawn effects
+    for (const m of this.meteors) {
+      this.worldGroup.remove(m.warn);
+      this.worldGroup.remove(m.rock);
+    }
+    this.meteors = [];
+    if (this.level.twist.id === 'tithe') {
+      if (this.buildingsLostTonight === 0) {
+        this.titheEarned += 1;
+        this.runes.holy += 1;
+        this.resources.gold += 25;
+        this.resourcesGathered += 25;
+        this.spawnBurst(0, 4.5, 0, '#f3e6a6', 26);
+        this.callbacks.onToast({
+          id: uid('tithe'),
+          title: "Templar's Tithe Granted",
+          subtitle: `No building fell tonight: +1 Holy Rune & +25 Gold (${this.titheEarned} earned)`,
+          accent: '#f3e6a6',
+        });
+      } else {
+        this.callbacks.onToast({
+          id: uid('tithe'),
+          title: 'Tithe Forfeited',
+          subtitle: `${this.buildingsLostTonight} building(s) fell. Defend every wall to earn the Templars' favor.`,
+          accent: '#a8957a',
+        });
+      }
+    }
+    if (this.level.twist.id === 'mana_wells') {
+      this.spawnManaWells(2);
     }
 
     // Collect dawn income from surviving buildings + animate flying resource orbs to Castle!
@@ -2167,9 +2344,42 @@ export class GameEngine {
     );
 
     const untouchable = victory && castleRatio >= 0.9;
-    const xpRes = addXpToProfile(this.profile, xpEarned);
+
+    // Level Challenges
+    const ctx: RunContext = {
+      victory,
+      nightsSurvived,
+      castleRatio,
+      wallsBuilt: this.wallsBuilt,
+      buildingsLost: this.buildingsLost,
+      heroFalls: this.heroFalls,
+      campsCleared: this.campsCleared,
+      campsTotal: this.campsTotal,
+      maxAttunedTowers: this.maxAttunedTowers,
+      wellsCollected: this.wellsCollected,
+      titheEarned: this.titheEarned,
+      holyKills: this.holyKills,
+      hardModifiers: this.activeModifiers.filter(
+        (id) => DIFFICULTY_MODIFIERS.find((m) => m.id === id)?.positive
+      ).length,
+    };
+    const levelChallenges = CHALLENGES.filter((c) => c.levelId === this.level.id);
+    const challengesCompleted = levelChallenges
+      .filter((c) => evaluateChallenge(c.id, ctx))
+      .map((c) => c.id);
+    const challengesNew = challengesCompleted.filter(
+      (id) => !this.profile.challenges.includes(id)
+    );
+    const bonusXp = challengesNew.reduce(
+      (acc, id) => acc + (CHALLENGES.find((c) => c.id === id)?.bonusXp ?? 0),
+      0
+    );
+    const totalXp = xpEarned + bonusXp;
+
+    const xpRes = addXpToProfile(this.profile, totalXp);
     const nextProfile: SaveProfile = {
       ...xpRes.profile,
+      challenges: Array.from(new Set([...this.profile.challenges, ...challengesNew])),
       totalKills: this.profile.totalKills + this.enemiesSlain,
       levelStars: {
         ...this.profile.levelStars,
@@ -2216,11 +2426,23 @@ export class GameEngine {
       modifierMult: this.scoreMult,
       finalScore,
       starsEarned,
-      xpEarned,
+      xpEarned: totalXp,
       leveledUp: xpRes.leveledUp,
       newLevel: nextProfile.level,
       untouchable,
+      challengesCompleted,
+      challengesNew,
     };
+    for (const id of challengesNew) {
+      const c = CHALLENGES.find((x) => x.id === id);
+      if (!c) continue;
+      this.callbacks.onToast({
+        id: uid('chal'),
+        title: `Challenge Complete: ${c.name}`,
+        subtitle: c.rewardText,
+        accent: '#ebd08a',
+      });
+    }
     this.emitSnapshot();
   }
 
@@ -2347,6 +2569,8 @@ export class GameEngine {
     this.updateProjectiles(dt);
     this.updateTwisters(dt);
     this.updatePickupsAndChests(dt);
+    this.updateLevelTwist(dt);
+    this.updateDecrees();
     this.updatePreviewMesh();
 
     // Check Castle defeat condition
@@ -2937,6 +3161,35 @@ export class GameEngine {
 
       const curSpeed = e.speed * (1 - e.slowAmount);
 
+      // Special abilities: Blood Shaman healing pulses & Regrowth mutation
+      if (!e.isNeutral) {
+        if (spec.healer) {
+          e.abilityTimer -= dt;
+          if (e.abilityTimer <= 0) {
+            e.abilityTimer = 2.8;
+            let healed = 0;
+            for (const o of this.enemies) {
+              if (o.dead || o.isNeutral || o.hp >= o.maxHp) continue;
+              if (Math.hypot(o.x - e.x, o.z - e.z) <= 6.5) {
+                o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.08 + 10);
+                healed += 1;
+              }
+            }
+            if (healed > 0) {
+              this.spawnShockwaveRing(e.x, e.z, 6.5, '#5dff8a');
+              this.spawnBurst(e.x, getTerrainHeight(e.x, e.z) + 2.0, e.z, '#7dff9b', 6);
+            }
+          }
+          const orb = e.mesh.userData.orb as THREE.Object3D | undefined;
+          if (orb) orb.rotation.y += dt * 4;
+        }
+        const regen = this.mutations.filter((m) => m === 'regrowth').length;
+        if (regen > 0 && e.hp < e.maxHp) {
+          e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.015 * regen * dt);
+        }
+      }
+      const floats = Boolean(spec.flying || spec.phasing);
+
       if (e.isNeutral) {
         // Patrol near neutral chest; aggro if Wizard or knight enters camp
         const dHero = this.heroDead ? 999 : Math.hypot(this.heroX - e.x, this.heroZ - e.z);
@@ -2972,8 +3225,8 @@ export class GameEngine {
           | { kind: 'hero' }
           | null = castle ? { kind: 'building', b: castle } : null;
 
-        // Check nearby blocking allies first (unless siege or flying)
-        if (!spec.siege && !spec.flying) {
+        // Check nearby blocking allies first (unless siege, flying or phasing)
+        if (!spec.siege && !floats) {
           let bestAllyD = 5.4;
           for (const a of this.allies) {
             if (a.dead) continue;
@@ -3003,7 +3256,7 @@ export class GameEngine {
           let bestBD = castle ? Math.hypot(castle.x - e.x, castle.z - e.z) : 999;
           for (const b of this.buildings) {
             if (b.destroyed || b.type === 'castle') continue;
-            if (spec.flying && b.type === 'wall') continue;
+            if (floats && b.type === 'wall') continue;
             const d = Math.hypot(b.x - e.x, b.z - e.z) - BUILDING_DEFS[b.type].radius;
             const priority = b.type === 'wall' ? 3.5 : b.type === 'tower' ? 4.8 : 4.0;
             if (d < priority && d + 2.0 < bestBD) {
@@ -3024,7 +3277,7 @@ export class GameEngine {
         const curR = Math.hypot(e.x, e.z);
 
         // Guide along bridge safely until firmly onto the main island!
-        if (curR > edgeR - 0.8 && !spec.flying) {
+        if (curR > edgeR - 0.8 && !floats) {
           const bridgeGoal = getRoadCenterPoint(la, Math.max(edgeR - 2.0, curR - 3.5));
           const dx = bridgeGoal.x - e.x;
           const dz = bridgeGoal.z - e.z;
@@ -3041,7 +3294,7 @@ export class GameEngine {
           if (dist <= e.range + tgtR) {
             if (e.attackTimer <= 0 && attackTarget) {
               e.attackTimer = 1 / e.attackRate;
-              if (e.kind === 'caster' || e.kind === 'catapult') {
+              if (e.kind === 'caster' || e.kind === 'catapult' || e.kind === 'shaman') {
                 this.spawnProjectile({
                   sx: e.x,
                   sy: getTerrainHeight(e.x, e.z) + (e.kind === 'catapult' ? 2.1 : 1.4),
@@ -3059,7 +3312,7 @@ export class GameEngine {
                   armorShred: 0,
                   healHeroOnHit: 0,
                   ownerBuildingId: null,
-                  color: e.kind === 'catapult' ? '#ff6a26' : '#ff4d79',
+                  color: e.kind === 'catapult' ? '#ff6a26' : e.kind === 'shaman' ? '#7dff9b' : '#ff4d79',
                   size: e.kind === 'catapult' ? 0.42 : 0.22,
                 });
               } else if (attackTarget.kind === 'ally') {
@@ -3097,8 +3350,8 @@ export class GameEngine {
       }
 
       const ey = getTerrainHeight(e.x, e.z);
-      const bob = spec.flying
-        ? Math.sin(e.bobPhase * 0.6) * 0.22
+      const bob = floats
+        ? Math.sin(e.bobPhase * 0.6) * 0.22 + (spec.phasing ? 0.35 : 0)
         : spec.siege
           ? 0
           : Math.abs(Math.sin(e.bobPhase)) * 0.14;
@@ -3114,7 +3367,18 @@ export class GameEngine {
       e.bar.group.visible = ratio < 0.99 && !spec.isBoss;
       e.bar.group.position.set(
         e.x,
-        ey + (spec.flying ? 3.05 : spec.siege ? 2.85 : e.kind === 'brute' ? 2.4 : 1.6),
+        ey +
+          (spec.flying
+            ? 3.05
+            : spec.siege
+              ? 2.85
+              : e.kind === 'hulk'
+                ? 2.7
+                : e.kind === 'brute' || e.kind === 'warden' || e.kind === 'wraith'
+                  ? 2.6
+                  : e.kind === 'shaman'
+                    ? 2.6
+                    : 1.6),
         e.z
       );
       e.bar.fill.scale.x = Math.max(0.01, ratio);
@@ -3124,18 +3388,53 @@ export class GameEngine {
     this.enemies = this.enemies.filter((e) => !e.dead);
   }
 
+  private getBuildingSchool(id: string | null): MagicSchool | null {
+    if (!id) return null;
+    const b = this.buildings.find((x) => x.id === id);
+    if (!b || b.runes.length === 0) return null;
+    const counts: Record<string, number> = {};
+    let best: MagicSchool | null = null;
+    let bestN = 0;
+    for (const r of b.runes) {
+      counts[r] = (counts[r] ?? 0) + 1;
+      if (counts[r] > bestN) {
+        bestN = counts[r];
+        best = r;
+      }
+    }
+    // Any Holy rune consecrates the tower's strikes
+    return b.runes.includes('holy') ? 'holy' : best;
+  }
+
   private damageEnemy(
     e: EnemyUnit,
     rawDmg: number,
-    ownerBuildingId: string | null
+    ownerBuildingId: string | null,
+    schoolOverride?: MagicSchool | null
   ): void {
     if (e.dead) return;
-    const finalDmg = Math.round(rawDmg * (1 + e.shredAmount));
+    const spec = ENEMY_SPECS[e.kind];
+    const school =
+      schoolOverride !== undefined ? schoolOverride : this.getBuildingSchool(ownerBuildingId);
+    let armor = e.armor;
+    if (armor > 0) {
+      if (school === 'arcane') armor = 0;
+      else if (!ownerBuildingId && school === null) armor *= 0.5; // hero wand & raw blasts
+      armor *= Math.max(0, 1 - e.shredAmount * 2);
+    }
+    let mult = (1 + e.shredAmount) * (1 - armor);
+    if (spec.holyWeak && school === 'holy') mult *= 2;
+    const finalDmg = rawDmg * mult;
     e.hp -= finalDmg;
     e.flashTimer = 0.08;
+    if (finalDmg >= 6 && e.armor > 0 && armor >= 0.3 && Math.random() < 0.06) {
+      this.addWorldLabel(e.x, 2.6, e.z, 'RESISTED', '#b9c6d6');
+    } else if (finalDmg >= 6 && spec.holyWeak && school === 'holy' && Math.random() < 0.12) {
+      this.addWorldLabel(e.x, 2.8, e.z, 'SMITE ×2', '#ffe680');
+    }
     if (e.hp <= 0) {
       e.dead = true;
-      const spec = ENEMY_SPECS[e.kind];
+      if (school === 'holy' && !e.isNeutral) this.holyKills += 1;
       this.worldGroup.remove(e.mesh);
       this.worldGroup.remove(e.bar.group);
       this.spawnBurst(
@@ -3168,6 +3467,40 @@ export class GameEngine {
         this.spawnRuneDrop(e.x, e.z, school);
       }
 
+      // Bile Hulk splits into Imps
+      if (spec.splitsInto && !e.isNeutral) {
+        for (let i = 0; i < spec.splitsInto; i++) {
+          const a = (i / spec.splitsInto) * Math.PI * 2;
+          this.spawnEnemy('imp', e.lane, false, 0, e.x + Math.cos(a) * 0.9, e.z + Math.sin(a) * 0.9);
+        }
+        this.enemiesTotalInWave += spec.splitsInto;
+        this.spawnBurst(e.x, getTerrainHeight(e.x, e.z) + 1.2, e.z, '#cfe36b', 16);
+      }
+
+      // Necropolis: Restless Dead rise unless purified by Holy magic
+      if (
+        this.level.twist.id === 'restless_dead' &&
+        !e.isNeutral &&
+        !e.risen &&
+        school !== 'holy' &&
+        !spec.isBoss &&
+        !spec.siege &&
+        e.kind !== 'wraith' &&
+        this.phase === 'night' &&
+        this.risenTonight < Math.round(4 + this.night * 1.5) &&
+        Math.random() < 0.2
+      ) {
+        this.risenTonight += 1;
+        this.spawnEnemy('wraith', e.lane, false, 0, e.x, e.z);
+        const w = this.enemies[this.enemies.length - 1];
+        w.risen = true;
+        w.hp = w.maxHp * 0.7;
+        this.risenCount += 1;
+        this.enemiesTotalInWave += 1;
+        this.addWorldLabel(e.x, 2.6, e.z, 'RISEN!', '#8ff0d6');
+        this.spawnBurst(e.x, getTerrainHeight(e.x, e.z) + 0.6, e.z, '#8ff0d6', 12);
+      }
+
       // Check if neutral camp cleared!
       if (e.isNeutral && e.campId > 0) {
         const left = this.enemies.some(
@@ -3190,6 +3523,7 @@ export class GameEngine {
     if (this.heroHp <= 0) {
       this.heroHp = 0;
       this.heroDead = true;
+      this.heroFalls += 1;
       this.spawnBurst(this.heroX, 1.5, this.heroZ, '#ffe066', 18);
       this.showBanner('WIZARD FALLEN! RESPAWNS AT DAWN', 2.8);
     }
@@ -3210,6 +3544,8 @@ export class GameEngine {
       } else {
         b.destroyed = true;
         b.mesh.visible = false;
+        this.buildingsLost += 1;
+        this.buildingsLostTonight += 1;
         this.spawnBurst(b.x, b.y + 1.6, b.z, '#d9cbb0', 18);
         sound.explosion(false);
         this.recomputeTowerAuras();
@@ -4828,7 +5164,7 @@ export class GameEngine {
       cur.total += cnt;
       if (g.kind === 'boss') cur.boss = true;
       if (g.kind === 'catapult') cur.cata = true;
-      if (g.kind === 'bat') cur.fly = true;
+      if (g.kind === 'bat' || g.kind === 'wraith') cur.fly = true;
       cur.kinds[g.kind] = (cur.kinds[g.kind] ?? 0) + cnt;
       byLane.set(g.lane, cur);
     }
@@ -4862,7 +5198,7 @@ export class GameEngine {
         hasBoss: info.boss,
         hasCatapult: info.cata,
         hasFlyers: info.fly,
-        summary: parts.slice(0, 3).join(' · '),
+        summary: parts.slice(0, 4).join(' · '),
         visible: true,
       });
     }
@@ -4926,6 +5262,8 @@ export class GameEngine {
       shrinesRemaining: this.pickups.filter((p) => !p.collected).length,
       floatingLabels: this.projectFloatingLabels(),
       minimap: this.buildMinimapSnapshot(),
+      twist: this.phase === 'menu' ? null : this.computeTwistStatus(),
+      objective: this.phase === 'menu' ? null : this.computeObjective(),
     };
     this.callbacks.onSnapshot(snap);
   }
@@ -4950,6 +5288,312 @@ export class GameEngine {
       }
       return pts;
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Level Twists — unique per-realm mechanics
+  // ------------------------------------------------------------------
+  private spawnManaWells(count: number): void {
+    const active = this.wells.filter((w) => !w.collected).length;
+    const toSpawn = Math.min(count, 5 - active);
+    for (let n = 0; n < toSpawn; n++) {
+      for (let tries = 0; tries < 40; tries++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 12 + Math.random() * (Math.min(this.level.islandHalfW, this.level.islandHalfD) - 12);
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        if (!isPointOnIsland(this.level, x, z, 2.5)) continue;
+        if (isPointNearRoad(this.level, x, z, 1.6)) continue;
+        if (this.buildings.some((b) => Math.hypot(b.x - x, b.z - z) < BUILDING_DEFS[b.type].radius + 1.8)) continue;
+        if (this.wells.some((w) => !w.collected && Math.hypot(w.x - x, w.z - z) < 6)) continue;
+        const school = SCHOOLS[Math.floor(Math.random() * 4)];
+        const mesh = createManaWellMesh(SCHOOL_META[school].color);
+        mesh.position.set(x, getTerrainHeight(x, z), z);
+        this.worldGroup.add(mesh);
+        this.wells.push({ id: uid('well'), x, z, school, mesh, collected: false });
+        break;
+      }
+    }
+  }
+
+  private updateLevelTwist(dt: number): void {
+    const twist = this.level.twist.id;
+
+    // Mana Wells — ride over to claim
+    for (const w of this.wells) {
+      if (w.collected) continue;
+      const core = w.mesh.userData.core as THREE.Object3D | undefined;
+      if (core) {
+        core.rotation.y += dt * 1.6;
+        core.position.y = 1.15 + Math.sin(this.elapsedTime * 2.2 + w.x) * 0.15;
+      }
+      if (!this.heroDead && Math.hypot(this.heroX - w.x, this.heroZ - w.z) < 2.0) {
+        w.collected = true;
+        this.worldGroup.remove(w.mesh);
+        this.runes[w.school] += 1;
+        this.resources.gold += 15;
+        this.resourcesGathered += 15;
+        this.wellsCollected += 1;
+        this.spawnBurst(w.x, 1.6, w.z, SCHOOL_META[w.school].color, 22);
+        this.spawnShockwaveRing(w.x, w.z, 3.2, SCHOOL_META[w.school].color);
+        this.addWorldLabel(w.x, 2.8, w.z, `+1 ${SCHOOL_META[w.school].name} Rune`, SCHOOL_META[w.school].color);
+        sound.socketRune();
+      }
+    }
+    this.wells = this.wells.filter((w) => !w.collected);
+
+    // Meteor Rain — telegraphed strikes during the night
+    if (twist === 'meteor_rain' && this.phase === 'night') {
+      this.meteorTimer -= dt;
+      if (this.meteorTimer <= 0) {
+        this.meteorTimer = Math.max(3.2, 7.2 - this.night * 0.45) + Math.random() * 1.5;
+        this.queueMeteor();
+      }
+    }
+    for (const m of this.meteors) {
+      m.timer -= dt;
+      const frac = 1 - Math.max(0, m.timer / m.maxTimer);
+      const fill = m.warn.userData.fill as THREE.Mesh | undefined;
+      if (fill) {
+        fill.scale.setScalar(Math.max(0.05, frac));
+        (fill.material as THREE.MeshBasicMaterial).opacity = 0.15 + frac * 0.3;
+      }
+      const ring = m.warn.userData.ring as THREE.Mesh | undefined;
+      if (ring) (ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.elapsedTime * 14) * 0.3;
+      const fallT = Math.max(0, Math.min(1, (0.75 - m.timer) / 0.75));
+      m.rock.visible = m.timer < 0.75;
+      const gy = getTerrainHeight(m.x, m.z);
+      m.rock.position.set(m.x - 6 * (1 - fallT), gy + 24 * (1 - fallT), m.z - 6 * (1 - fallT));
+      m.rock.rotation.x += dt * 6;
+      if (m.timer <= 0) this.detonateMeteor(m);
+    }
+    this.meteors = this.meteors.filter((m) => m.timer > 0);
+  }
+
+  private queueMeteor(): void {
+    let x = 0;
+    let z = 0;
+    const roll = Math.random();
+    const targets = this.buildings.filter((b) => !b.destroyed && b.type !== 'castle');
+    const foes = this.enemies.filter((e) => !e.dead && !e.isNeutral && isPointOnIsland(this.level, e.x, e.z, 1));
+    if (roll < 0.45 && targets.length > 0) {
+      const b = targets[Math.floor(Math.random() * targets.length)];
+      x = b.x + (Math.random() - 0.5) * 3;
+      z = b.z + (Math.random() - 0.5) * 3;
+    } else if (roll < 0.8 && foes.length > 0) {
+      const e = foes[Math.floor(Math.random() * foes.length)];
+      x = e.x;
+      z = e.z;
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const r = 6 + Math.random() * 14;
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+    }
+    if (!isPointOnIsland(this.level, x, z, 0.5)) return;
+    const radius = 2.8;
+    const warn = createMeteorWarningMesh(radius);
+    warn.position.set(x, getTerrainHeight(x, z) + 0.08, z);
+    this.worldGroup.add(warn);
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.75, 0),
+      matte('#5a3a30', 0.9, 0, '#ff5a1f', 1.1)
+    );
+    rock.visible = false;
+    this.worldGroup.add(rock);
+    this.meteors.push({ x, z, timer: 2.6, maxTimer: 2.6, radius, warn, rock });
+  }
+
+  private detonateMeteor(m: MeteorStrike): void {
+    this.worldGroup.remove(m.warn);
+    this.worldGroup.remove(m.rock);
+    const gy = getTerrainHeight(m.x, m.z);
+    this.spawnBurst(m.x, gy + 0.8, m.z, '#ff7a2e', 26);
+    this.spawnBurst(m.x, gy + 0.5, m.z, '#5a3a30', 10);
+    this.spawnShockwaveRing(m.x, m.z, m.radius + 0.6, '#ff8a4a');
+    this.shakeMag = Math.max(this.shakeMag, 0.42);
+    sound.explosion(false);
+    for (const e of this.enemies) {
+      if (!e.dead && Math.hypot(e.x - m.x, e.z - m.z) <= m.radius + e.radius) {
+        this.damageEnemy(e, 160, null, 'engineering');
+      }
+    }
+    for (const b of this.buildings) {
+      if (b.destroyed) continue;
+      if (Math.hypot(b.x - m.x, b.z - m.z) <= m.radius + BUILDING_DEFS[b.type].radius * 0.6) {
+        this.damageBuilding(b, b.type === 'castle' ? 45 : 85);
+      }
+    }
+    if (!this.heroDead && Math.hypot(this.heroX - m.x, this.heroZ - m.z) <= m.radius + 0.4) {
+      this.damageHero(40);
+    }
+    this.checkBarrelBlastAt(m.x, m.z, m.radius);
+  }
+
+  private computeTwistStatus(): TwistStatus {
+    const t = this.level.twist;
+    let status = '';
+    let detail = '';
+    if (t.id === 'decrees') {
+      const done = this.decreesDone.filter(Boolean).length;
+      status = done >= GameEngine.DECREES.length ? 'All decrees fulfilled!' : `Decrees fulfilled ${done}/${GameEngine.DECREES.length}`;
+      detail = 'Complete royal decrees for bonus supplies.';
+    } else if (t.id === 'tithe') {
+      status =
+        this.phase === 'night' || this.phase === 'dusk'
+          ? this.buildingsLostTonight === 0
+            ? 'Tithe intact — lose nothing tonight'
+            : `Tithe forfeited (${this.buildingsLostTonight} lost)`
+          : 'Survive the night with no losses';
+      detail = `Tithes earned: ${this.titheEarned}`;
+    } else if (t.id === 'mana_wells') {
+      const n = this.wells.filter((w) => !w.collected).length;
+      status = n > 0 ? `${n} Mana Well${n === 1 ? '' : 's'} on the isle` : 'New wells surface at dawn';
+      detail = `Claimed: ${this.wellsCollected} • ride over a well to claim it`;
+    } else if (t.id === 'meteor_rain') {
+      status =
+        this.phase === 'night'
+          ? `Next meteor in ~${Math.max(0, Math.ceil(this.meteorTimer))}s`
+          : 'Skies calm until nightfall';
+      detail = 'Steer clear of glowing red circles!';
+    } else if (t.id === 'restless_dead') {
+      status =
+        this.phase === 'night' || this.phase === 'dusk'
+          ? `Risen tonight: ${this.risenTonight} / ${Math.round(4 + this.night * 1.5)}`
+          : 'The dead stir at nightfall';
+      detail = `Total risen: ${this.risenCount} • Holy kills stay down`;
+    } else if (t.id === 'mutations') {
+      const names = Array.from(new Set(this.mutations)).map((id) => {
+        const m = ENDLESS_MUTATIONS.find((x) => x.id === id);
+        const c = this.mutations.filter((x) => x === id).length;
+        return `${m?.name ?? id}${c > 1 ? ` ×${c}` : ''}`;
+      });
+      status = names.length > 0 ? names.join(', ') : 'No mutations yet';
+      const next = Math.ceil((this.night + (this.phase === 'night' ? 1 : 0)) / 3) * 3 || 3;
+      detail = `Next mutation on Night ${Math.max(3, next)}`;
+    }
+    return { id: t.id, name: t.name, color: t.color, status, detail };
+  }
+
+  // ------------------------------------------------------------------
+  // Royal Decrees — guided objective chain (The Glade)
+  // ------------------------------------------------------------------
+  private static DECREES: DecreeDef[] = [
+    {
+      title: 'Build a Lumberyard near the forest',
+      reward: '+30 Gold',
+      check: (g) => g.countBuildings('lumberyard') > 0,
+      grant: (g) => g.grant({ gold: 30 }),
+    },
+    {
+      title: 'Socket a Rune into a Watchtower',
+      reward: '+1 Holy Rune',
+      check: (g) => g.runesSocketedCount() >= 1,
+      grant: (g) => g.grantRune('holy'),
+    },
+    {
+      title: 'Raise a new Watchtower',
+      reward: '+35 Stone',
+      check: (g) => g.towersBuiltCount() >= 1,
+      grant: (g) => g.grant({ stone: 35 }),
+    },
+    {
+      title: 'Survive the first Night',
+      reward: '+40 Gold',
+      check: (g) => g.currentNight() >= 2,
+      grant: (g) => g.grant({ gold: 40 }),
+    },
+    {
+      title: 'Choose a Dawn Draft at the circle',
+      reward: '+1 Arcane Rune',
+      check: (g) => g.draftsPicked >= 1,
+      grant: (g) => g.grantRune('arcane'),
+    },
+    {
+      title: 'Clear a demon camp in the wilds',
+      reward: '+50 Gold',
+      check: (g) => g.campsClearedCount() >= 1,
+      grant: (g) => g.grant({ gold: 50 }),
+    },
+    {
+      title: 'Upgrade any building',
+      reward: '+40 Wood',
+      check: (g) => g.upgradesDone >= 1,
+      grant: (g) => g.grant({ wood: 40 }),
+    },
+    {
+      title: 'Build a Swordsman Barracks',
+      reward: '+1 Engineering Rune',
+      check: (g) => g.countBuildings('barracks') > 0,
+      grant: (g) => g.grantRune('engineering'),
+    },
+    {
+      title: 'Fill all 3 rune sockets on one tower',
+      reward: '+60 Gold',
+      check: (g) => g.attunedTowers() >= 1,
+      grant: (g) => g.grant({ gold: 60 }),
+    },
+  ];
+
+  public countBuildings(type: BuildingType): number {
+    return this.buildings.filter((b) => b.type === type && !b.destroyed).length;
+  }
+  public runesSocketedCount(): number {
+    return this.runesSocketed;
+  }
+  public towersBuiltCount(): number {
+    return this.towersBuilt;
+  }
+  public currentNight(): number {
+    return this.night;
+  }
+  public campsClearedCount(): number {
+    return this.campsCleared;
+  }
+  public attunedTowers(): number {
+    return this.buildings.filter((b) => b.type === 'tower' && b.runes.length >= 3).length;
+  }
+  public grant(r: Partial<Resources>): void {
+    this.resources.wood += r.wood ?? 0;
+    this.resources.stone += r.stone ?? 0;
+    this.resources.gold += r.gold ?? 0;
+    this.resourcesGathered += (r.wood ?? 0) + (r.stone ?? 0) + (r.gold ?? 0);
+    this.spawnFlyingResource(this.heroX, 1.6, this.heroZ, '#f7c948', 4);
+  }
+  public grantRune(school: MagicSchool): void {
+    this.runes[school] += 1;
+    this.spawnBurst(this.heroX, 1.8, this.heroZ, SCHOOL_META[school].color, 14);
+  }
+
+  private updateDecrees(): void {
+    if (this.level.twist.id !== 'decrees') return;
+    if (this.phase === 'victory' || this.phase === 'defeat') return;
+    GameEngine.DECREES.forEach((d, i) => {
+      if (this.decreesDone[i] || !d.check(this)) return;
+      this.decreesDone[i] = true;
+      d.grant(this);
+      sound.dawnFanfare();
+      this.callbacks.onToast({
+        id: uid('decree'),
+        title: `Decree Fulfilled: ${d.title}`,
+        subtitle: `Reward: ${d.reward}`,
+        accent: '#ebd08a',
+      });
+    });
+  }
+
+  private computeObjective(): ObjectiveStatus | null {
+    if (this.level.twist.id !== 'decrees') return null;
+    const idx = GameEngine.DECREES.findIndex((_, i) => !this.decreesDone[i]);
+    const d = GameEngine.DECREES[idx];
+    if (!d) return null;
+    return {
+      index: this.decreesDone.filter(Boolean).length + 1,
+      total: GameEngine.DECREES.length,
+      title: d.title,
+      reward: d.reward,
+      progress: d.progress ? d.progress(this) : '',
+    };
   }
 
   private buildMinimapSnapshot(): MinimapSnapshot {
@@ -4978,6 +5622,10 @@ export class GameEngine {
           isBoss: Boolean(ENEMY_SPECS[e.kind].isBoss),
           isNeutral: e.isNeutral,
         })),
+      hazards: [
+        ...this.meteors.map((m) => ({ x: m.x, z: m.z })),
+        ...this.wells.filter((w) => !w.collected).map((w) => ({ x: w.x, z: w.z })),
+      ],
       shrines: this.pickups
         .filter((p) => !p.collected)
         .map((p) => ({ x: p.x, z: p.z, school: p.school })),

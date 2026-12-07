@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
+  Check,
   ChevronDown,
   ChevronUp,
   Crown,
@@ -10,6 +11,7 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
+import { CHALLENGES } from '../game/data';
 import type { RunStats } from '../game/types';
 
 interface EndModalProps {
@@ -119,6 +121,36 @@ export const EndModal: React.FC<EndModalProps> = ({
         {stats.untouchable && (
           <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-3 rounded border border-[#d7b875]/60 bg-[#4b402f]/60 text-xs text-[#f2dda0]">
             <Sparkles size={13} /> Untouchable — The Keep took no damage
+          </div>
+        )}
+
+        {/* Level Challenges */}
+        {CHALLENGES.some((c) => c.levelId === stats.levelId) && (
+          <div className="folio-card px-3.5 py-2 text-left my-3">
+            <div className="text-[10px] tracking-[0.14em] uppercase text-[#c7b387] font-bold mb-1">
+              Level Challenges
+            </div>
+            {CHALLENGES.filter((c) => c.levelId === stats.levelId).map((c) => {
+              const done = (stats.challengesCompleted ?? []).includes(c.id);
+              const isNew = (stats.challengesNew ?? []).includes(c.id);
+              return (
+                <div key={c.id} className="challenge-row">
+                  <span className={`challenge-check ${done ? 'is-done' : ''}`}>
+                    {done && <Check size={11} color="#fff4d2" strokeWidth={3} />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#f3e7c8]">
+                      {c.name}
+                      {isNew && <span className="challenge-new">NEW</span>}
+                    </div>
+                    <div className="text-[11px] text-[#bfb39d] leading-snug">{c.description}</div>
+                    <div className="text-[10.5px]" style={{ color: isNew ? '#9ed4ab' : '#a89a80' }}>
+                      {c.rewardText}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

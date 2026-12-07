@@ -17,7 +17,61 @@ export type EnemyKind =
   | 'caster'
   | 'bat'
   | 'catapult'
+  | 'warden'
+  | 'hulk'
+  | 'wraith'
+  | 'shaman'
   | 'boss';
+
+export type TwistId = 'decrees' | 'tithe' | 'mana_wells' | 'meteor_rain' | 'restless_dead' | 'mutations';
+
+export interface LevelTwist {
+  id: TwistId;
+  name: string;
+  description: string;
+  color: string;
+}
+
+export interface ChallengeDef {
+  id: string;
+  levelId: string;
+  name: string;
+  description: string;
+  rewardText: string;
+  bonusXp: number;
+}
+
+export interface RunContext {
+  victory: boolean;
+  nightsSurvived: number;
+  castleRatio: number;
+  wallsBuilt: number;
+  buildingsLost: number;
+  heroFalls: number;
+  campsCleared: number;
+  campsTotal: number;
+  maxAttunedTowers: number;
+  wellsCollected: number;
+  titheEarned: number;
+  holyKills: number;
+  hardModifiers: number;
+}
+
+export interface TwistStatus {
+  id: TwistId;
+  name: string;
+  color: string;
+  status: string;
+  detail: string;
+}
+
+export interface ObjectiveStatus {
+  index: number;
+  total: number;
+  title: string;
+  reward: string;
+  progress: string;
+}
 
 export type GamePhase =
   | 'menu'
@@ -150,6 +204,7 @@ export interface LoadoutItem<T extends string> {
   secondaryColor?: string;
   unlockStars: number;
   unlockHint: string;
+  unlockChallenge?: string;
 }
 
 export interface WizardLoadout {
@@ -239,6 +294,7 @@ export interface LevelDef {
   campCount: number;
   barrelCount: number;
   palette: LevelPalette;
+  twist: LevelTwist;
   starThresholds: [number, number, number];
   dayDuration: number;
   waves: NightWave[];
@@ -326,6 +382,8 @@ export interface RunStats {
   leveledUp: boolean;
   newLevel: number;
   untouchable: boolean;
+  challengesCompleted: string[];
+  challengesNew: string[];
 }
 
 export interface AchievementDef {
@@ -344,6 +402,7 @@ export interface SaveProfile {
   levelBestScore: Record<string, number>;
   endlessBestNight: number;
   achievements: string[];
+  challenges: string[];
   discoveredRecipes: string[];
   totalKills: number;
   muted: boolean;
@@ -398,6 +457,8 @@ export interface HudSnapshot {
   shrinesRemaining: number;
   floatingLabels: FloatingLabel[];
   minimap: MinimapSnapshot;
+  twist: TwistStatus | null;
+  objective: ObjectiveStatus | null;
 }
 
 export interface MinimapSnapshot {
@@ -408,6 +469,7 @@ export interface MinimapSnapshot {
   hero: { x: number; z: number; rotY: number };
   buildings: { x: number; z: number; type: BuildingType; color?: string }[];
   enemies: { x: number; z: number; isBoss?: boolean; isNeutral?: boolean }[];
+  hazards: { x: number; z: number }[];
   shrines: { x: number; z: number; school: MagicSchool }[];
   camps: { x: number; z: number }[];
   portals: { x: number; z: number }[];

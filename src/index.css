@@ -2066,3 +2066,125 @@ input[type='range'].bronze-range {
   .build-dock { max-width: 94vw; overflow-x: auto; }
   .hero-hud { bottom: 112px; left: 10px; transform: scale(0.7); }
 }
+
+/* Realm Twist panel */
+.twist-panel {
+  position: absolute;
+  top: 192px;
+  left: 22px;
+  width: 238px;
+  padding: 9px 12px 10px;
+  border: 1px solid rgba(227, 208, 167, 0.45);
+  border-left: 3px solid var(--twist-color, #ebd08a);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(40, 36, 33, 0.82), rgba(31, 29, 28, 0.78));
+  box-shadow: 0 6px 18px rgba(10, 12, 14, 0.35);
+  color: #eadfc4;
+  pointer-events: none;
+  backdrop-filter: blur(3px);
+}
+.twist-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.twist-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--twist-color, #ebd08a);
+  box-shadow: 0 0 8px var(--twist-color, #ebd08a);
+  animation: twist-pulse 1.8s ease-in-out infinite;
+}
+.twist-name {
+  font-family: 'Cinzel Decorative', Georgia, serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f6ebcd;
+}
+.twist-status {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--twist-color, #ebd08a);
+  line-height: 1.3;
+}
+.twist-detail {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #bfb39d;
+  line-height: 1.3;
+}
+.decree-card {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(227, 208, 167, 0.3);
+}
+.decree-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #ccb586;
+}
+.decree-title {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fbf1d6;
+  line-height: 1.25;
+}
+.decree-reward {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #9ed4ab;
+}
+@keyframes twist-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.8); }
+}
+.mm-hazard {
+  animation: twist-pulse 1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (max-width: 900px) {
+  .twist-panel { transform: scale(0.84); transform-origin: top left; }
+}
+@media (max-height: 640px) {
+  .twist-panel { display: none; }
+}
+
+/* Challenge lists */
+.challenge-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(142, 127, 99, 0.18);
+}
+.challenge-row:last-child { border-bottom: none; }
+.challenge-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid #8e7f63;
+  margin-top: 1px;
+}
+.challenge-check.is-done {
+  border-color: #ebd08a;
+  background: #6b5a35;
+}
+.challenge-new {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #2a241c;
+  background: #ebd08a;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 6px;
+}

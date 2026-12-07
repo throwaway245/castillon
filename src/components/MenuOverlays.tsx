@@ -25,7 +25,10 @@ import {
 } from 'lucide-react';
 import {
   ACHIEVEMENTS,
+  CHALLENGES,
   CLOAKS,
+  ENEMY_SPECS,
+  isLoadoutUnlocked,
   DIFFICULTY_MODIFIERS,
   HATS,
   LEVELS,
@@ -39,6 +42,7 @@ import { getTotalStars, xpRequiredForLevel } from '../game/storage';
 import type {
   CloakId,
   HatId,
+  EnemyKind,
   MagicSchool,
   MountId,
   SaveProfile,
@@ -327,10 +331,30 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                     </div>
                     <div className="text-xs italic text-[#cbbda4]">{lvl.subtitle}</div>
                     <p className="text-xs text-[#cfc3ad] mt-2 leading-snug">{lvl.mechanicNote}</p>
+                    <div
+                      className="mt-2 px-2 py-1.5 rounded border-l-2 bg-[#2a2622]/70"
+                      style={{ borderColor: lvl.twist.color }}
+                    >
+                      <div
+                        className="text-[10px] font-bold tracking-[0.14em] uppercase"
+                        style={{ color: lvl.twist.color }}
+                      >
+                        Twist: {lvl.twist.name}
+                      </div>
+                      <div className="text-[11px] text-[#cbbda4] leading-snug mt-0.5">
+                        {lvl.twist.description}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="mt-3 pt-2 border-t border-[#8e7f63]/25 flex items-center justify-between text-[11px] text-[#bdb19a]">
-                    <span>{lvl.laneAngles.length} Portals</span>
+                    <span>
+                      {lvl.laneAngles.length} Portals •{' '}
+                      <span className="text-[#ebd08a]">
+                        {CHALLENGES.filter((c) => c.levelId === lvl.id && profile.challenges.includes(c.id)).length}/
+                        {CHALLENGES.filter((c) => c.levelId === lvl.id).length} Challenges
+                      </span>
+                    </span>
                     <span>
                       {lvl.isEndless && profile.endlessBestNight > 0
                         ? `Best: Night ${profile.endlessBestNight}`
@@ -340,6 +364,32 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                     </span>
                   </div>
                 </button>
+              );
+            })}
+          </div>
+
+          <div className="panel-divider my-5" />
+
+          <div className="overlay-kicker mb-2" style={{ justifyContent: 'flex-start' }}>
+            <Award size={14} /> {selectedLevel.name.toUpperCase()} — LEVEL CHALLENGES
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            {CHALLENGES.filter((c) => c.levelId === selectedLevel.id).map((c) => {
+              const done = profile.challenges.includes(c.id);
+              return (
+                <div key={c.id} className={`folio-card px-3 py-2.5 ${done ? 'is-selected' : ''}`}>
+                  <div className="flex items-center gap-2">
+                    <span className={`challenge-check ${done ? 'is-done' : ''}`}>
+                      {done && <Check size={11} color="#fff4d2" strokeWidth={3} />}
+                    </span>
+                    <span className="text-xs font-semibold text-[#f3e7c8]">{c.name}</span>
+                  </div>
+                  <div className="text-[11px] text-[#bfb39d] leading-snug mt-1">{c.description}</div>
+                  <div className="text-[10.5px] mt-1" style={{ color: done ? '#9ed4ab' : '#e0b878' }}>
+                    {done ? '✓ ' : ''}
+                    {c.rewardText}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -449,8 +499,10 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
             Wizard Loadout
           </h2>
           <p className="text-xs text-[#cfc3ad] mb-4">
-            Earn Stars across realms to unlock noble steeds, robes, and enchanted staves.
-            <span className="ml-2 text-[#ebd08a] font-semibold">★ {totalStars} earned</span>
+            Complete Level Challenges to unlock noble steeds, robes, and enchanted staves.
+            <span className="ml-2 text-[#ebd08a] font-semibold">
+              {profile.challenges.length}/{CHALLENGES.length} challenges
+            </span>
           </p>
 
           <div className="grid grid-cols-4 gap-1.5 mb-4">
@@ -472,7 +524,7 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
 
           <div className="grid gap-2.5">
             {list.map((item) => {
-              const unlocked = totalStars >= item.unlockStars;
+              const unlocked = isLoadoutUnlocked(item, profile.challenges);
               const equipped = profile.loadout[loadoutTab] === item.id;
               return (
                 <button
@@ -518,7 +570,8 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                     <div className="text-xs text-[#cfc3ad] mt-1">{item.bonusText}</div>
                     {!unlocked && (
                       <div className="text-[10.5px] text-[#e0b878] mt-0.5">
-                        Requires {item.unlockStars} ★ ({item.unlockHint})
+                        <Lock size={10} className="inline mr-1" />
+                        {item.unlockHint}
                       </div>
                     )}
                   </div>
@@ -797,6 +850,44 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
             })}
           </div>
 
+          <div className="panel-divider my-6" />
+          <div className="text-center">
+            <div className="overlay-kicker">
+              <Swords size={15} /> BESTIARY OF THE DEMON HORDE
+            </div>
+            <p className="overlay-subtitle">
+              Know thy foe. Arcane pierces armor, Holy smites the restless dead, and splash
+              punishes swarms.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-4">
+            {(Object.keys(ENEMY_SPECS) as EnemyKind[]).map((k) => {
+              const sp = ENEMY_SPECS[k];
+              return (
+                <div key={k} className="folio-card p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-4 h-4 rounded-full border border-[#2c2723]"
+                        style={{ background: `linear-gradient(135deg, ${sp.bodyColor} 60%, ${sp.accentColor})` }}
+                      />
+                      <span className="font-serif-title text-lg text-[#f5ebd1] leading-tight">{sp.name}</span>
+                    </div>
+                    <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#e9cc74]">
+                      {sp.isBoss ? 'BOSS' : sp.siege ? 'SIEGE' : sp.flying ? 'FLYING' : sp.phasing ? 'PHASING' : sp.armor ? 'ARMORED' : sp.healer ? 'SUPPORT' : sp.splitsInto ? 'SPLITTER' : 'GROUND'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#cfc3ad] mt-1.5 leading-snug">{sp.trait}</p>
+                  <div className="mt-2 pt-2 border-t border-[#8e7f63]/25 flex items-center justify-between text-[10.5px] text-[#d4c6a8]">
+                    <span>HP {sp.hp}</span>
+                    <span>DMG {sp.damage}</span>
+                    <span>SPD {sp.speed.toFixed(1)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
           <div className="mt-6 text-center">
             <button
               type="button"
@@ -873,6 +964,28 @@ export const MenuOverlays: React.FC<MenuOverlaysProps> = ({
                   Press Space when ready to call the night early for bonus gold. Your staff auto-fires
                   (or hold click to aim bolts), Dash with Shift, unleash spells with Q / E / F / C, and
                   rally Barracks knights with R.
+                </p>
+              </div>
+            </div>
+            <div>
+              <span className="guide-number">V</span>
+              <div>
+                <h3>Know your foe</h3>
+                <p>
+                  Arcane magic pierces the armor of Iron Wardens, Holy magic deals double damage to
+                  Grave Wraiths (and stops the dead from rising), splash damage punishes Bile Hulks
+                  that burst into Imps, and Blood Shamans should be focused before they heal the horde.
+                </p>
+              </div>
+            </div>
+            <div>
+              <span className="guide-number">VI</span>
+              <div>
+                <h3>Master every realm</h3>
+                <p>
+                  Each realm has its own twist — Royal Decrees, Templar Tithes, Mana Wells, Meteor Rain,
+                  Restless Dead, and Endless Mutations. Complete its 3 Level Challenges to unlock new
+                  steeds, hats, cloaks, and staves in the Royal Armory.
                 </p>
               </div>
             </div>

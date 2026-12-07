@@ -31,6 +31,7 @@ export function createDefaultProfile(): SaveProfile {
     levelBestScore: {},
     endlessBestNight: 0,
     achievements: [],
+    challenges: [],
     discoveredRecipes: ['watchtower'],
     totalKills: 0,
     muted: false,
@@ -52,6 +53,7 @@ export function loadProfile(): SaveProfile {
       levelStars: { ...(parsed.levelStars ?? {}) },
       levelBestScore: { ...(parsed.levelBestScore ?? {}) },
       achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      challenges: Array.isArray(parsed.challenges) ? parsed.challenges : [],
       discoveredRecipes: Array.isArray(parsed.discoveredRecipes)
         ? Array.from(new Set(['watchtower', ...parsed.discoveredRecipes]))
         : ['watchtower'],

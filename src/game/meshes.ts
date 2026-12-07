@@ -2355,6 +2355,103 @@ export function createEnemyMesh(kind: EnemyKind): THREE.Group {
       '#d46a2f',
       0.65
     );
+  } else if (kind === 'warden') {
+    // Iron Warden: plated demon knight behind a tower shield
+    const body = addPart(g, new THREE.IcosahedronGeometry(0.6, 0), '#5d6168', 0, 0.98, 0, true, 0.45);
+    body.scale.set(1.1, 1.2, 0.95);
+    addPart(g, new THREE.IcosahedronGeometry(0.34, 0), '#7a4a4e', 0, 1.78, 0.04, true, 0.42);
+    const helm = cylPart(g, 0.3, 0.4, 0.42, 6, '#8a9099', 0, 1.9, 0, true, 0.5);
+    helm.castShadow = true;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.06), eyeMat);
+    visor.position.set(0, 1.86, 0.38);
+    g.add(visor);
+    for (const sx of [-0.28, 0.28]) {
+      const horn = cylPart(g, 0, 0.1, 0.42, 5, '#d8d2c0', sx, 2.24, 0, false);
+      horn.rotation.z = sx > 0 ? -0.5 : 0.5;
+      boxPart(g, 0.38, 0.28, 0.42, '#8a9099', sx * 2.2, 1.44, 0, true, 0.5);
+      cylPart(g, 0.15, 0.17, 0.5, 5, '#4e5258', sx * 1.1, 0.26, 0, false);
+    }
+    const shield = boxPart(g, 1.0, 1.35, 0.14, '#7b828c', 0.12, 1.0, 0.62, true, 0.6);
+    shield.rotation.y = -0.12;
+    addPart(g, new THREE.OctahedronGeometry(0.16, 0), spec.accentColor, 0.12, 1.12, 0.72, false, 0, '#58b6ff', 0.9);
+    cylPart(g, 0.05, 0.05, 1.5, 5, '#5b4b43', -0.7, 1.2, 0.2, false);
+  } else if (kind === 'hulk') {
+    // Bile Hulk: bloated, glowing-boil brute
+    const belly = addPart(g, new THREE.IcosahedronGeometry(0.92, 1), spec.bodyColor, 0, 1.05, 0, true, 0.4);
+    belly.scale.set(1.12, 1.0, 1.08);
+    addPart(g, new THREE.IcosahedronGeometry(0.34, 0), '#6a7542', 0, 2.05, 0.18, true, 0.4);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addPart(
+        g,
+        new THREE.IcosahedronGeometry(0.16 + (i % 2) * 0.06, 0),
+        '#cfe36b',
+        Math.cos(a) * 0.86,
+        1.0 + Math.sin(i * 1.7) * 0.4,
+        Math.sin(a) * 0.86,
+        false,
+        0,
+        '#a9c43a',
+        0.85
+      );
+    }
+    for (const sx of [-0.14, 0.14]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 4), eyeMat);
+      eye.position.set(sx, 2.1, 0.46);
+      g.add(eye);
+    }
+    for (const sx of [-0.55, 0.55]) {
+      cylPart(g, 0.2, 0.24, 0.5, 6, '#5d6638', sx, 0.25, 0, false);
+      boxPart(g, 0.3, 0.7, 0.3, '#6a7542', sx * 1.85, 1.15, 0.1, true, 0.4);
+    }
+  } else if (kind === 'wraith') {
+    // Grave Wraith: translucent hooded spirit with trailing tatters
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: spec.bodyColor,
+      emissive: '#3d8c7c',
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.72,
+      flatShading: true,
+      roughness: 0.9,
+    });
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 7, 1, true), ghostMat);
+    robe.position.set(0, 1.25, 0);
+    robe.rotation.x = Math.PI;
+    g.add(robe);
+    const hood = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), ghostMat);
+    hood.position.set(0, 2.15, 0);
+    g.add(hood);
+    for (const sx of [-0.12, 0.12]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 4), eyeMat);
+      eye.position.set(sx, 2.15, 0.3);
+      g.add(eye);
+    }
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.8, 5), ghostMat);
+      arm.position.set(sx * 0.55, 1.65, 0.2);
+      arm.rotation.z = sx * 1.1;
+      g.add(arm);
+    }
+    g.userData.ghost = true;
+  } else if (kind === 'shaman') {
+    // Blood Shaman: hunched demon priest with a skull-topped totem
+    cylPart(g, 0.22, 0.44, 1.1, 6, spec.bodyColor, 0, 0.58, 0, true, 0.42);
+    addPart(g, new THREE.IcosahedronGeometry(0.27, 0), '#6e3a3e', 0, 1.3, 0.1, true, 0.38);
+    for (let i = 0; i < 5; i++) {
+      const a = -0.8 + i * 0.4;
+      const f = cylPart(g, 0, 0.06, 0.42, 4, i % 2 ? '#e8d889' : '#d06a50', Math.sin(a) * 0.22, 1.6, -0.05 + Math.cos(a) * 0.05, false);
+      f.rotation.z = -a * 0.8;
+    }
+    for (const sx of [-0.1, 0.1]) {
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.05), eyeMat);
+      eye.position.set(sx, 1.32, 0.34);
+      g.add(eye);
+    }
+    cylPart(g, 0.04, 0.05, 1.9, 5, '#5b4b43', 0.5, 1.0, 0.18, false);
+    addPart(g, new THREE.DodecahedronGeometry(0.17, 0), '#e9e2cf', 0.5, 2.0, 0.18, true, 0.4);
+    const orb = addPart(g, new THREE.OctahedronGeometry(0.13, 0), spec.accentColor, 0.5, 2.3, 0.18, false, 0, '#36d66a', 1.0);
+    g.userData.orb = orb;
   } else {
     // Boss: Brimstone Dreadlord (commanding matte inked diorama boss!)
     const torso = addPart(g, new THREE.IcosahedronGeometry(1.05, 0), spec.bodyColor, 0, 1.78, 0, true, 0.5);
@@ -2677,4 +2774,66 @@ export function createMiniBar(
   group.add(bg, fill);
   group.renderOrder = 10;
   return { group, fill };
+}
+
+// ------------------------------------------------------------------
+// Level Twist Props — Meteor warning sigil & Mana Well crystal
+// ------------------------------------------------------------------
+export function createMeteorWarningMesh(radius: number): THREE.Group {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.86, radius, 40),
+    new THREE.MeshBasicMaterial({
+      color: '#ff6a2a',
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  g.add(ring);
+  const fill = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 40),
+    new THREE.MeshBasicMaterial({
+      color: '#ff3d1f',
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.y = 0.01;
+  g.add(fill);
+  g.userData.fill = fill;
+  g.userData.ring = ring;
+  return g;
+}
+
+export function createManaWellMesh(color: string): THREE.Group {
+  const g = new THREE.Group();
+  cylPart(g, 0.7, 0.85, 0.22, 7, '#6c6578', 0, 0.11, 0, true, 0.5);
+  const crystalMat = matte(color, 0.85, 0, color, 0.9);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), crystalMat);
+    c.position.set(Math.cos(a) * 0.38, 0.45, Math.sin(a) * 0.38);
+    c.scale.set(0.7, 1.4, 0.7);
+    g.add(c);
+  }
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), crystalMat);
+  core.position.y = 1.15;
+  core.scale.set(0.8, 1.5, 0.8);
+  g.add(core);
+  g.userData.core = core;
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.9, 1.25, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.05;
+  g.add(halo);
+  enableShadows(g, true, false);
+  return g;
 }

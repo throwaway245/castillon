@@ -1,5 +1,7 @@
 import type {
   AchievementDef,
+  ChallengeDef,
+  RunContext,
   BuildingDef,
   BuildingType,
   CloakId,
@@ -706,12 +708,19 @@ export const ENEMY_SPECS: Record<
     flying?: boolean;
     siege?: boolean;
     isBoss?: boolean;
+    armor?: number; // flat % damage reduction (bypassed by Arcane & shred)
+    holyWeak?: boolean; // takes double damage from Holy
+    phasing?: boolean; // drifts over walls, ignores knights
+    splitsInto?: number; // spawns N imps on death
+    healer?: boolean;
+    trait: string;
     bodyColor: string;
     accentColor: string;
   }
 > = {
   imp: {
     name: 'Crimson Imp',
+    trait: 'Swarming fodder. Fast, fragile and numerous.',
     hp: 54,
     speed: 4.5,
     damage: 11,
@@ -725,6 +734,7 @@ export const ENEMY_SPECS: Record<
   },
   brute: {
     name: 'Horned Brute',
+    trait: 'Sturdy melee bruiser that smashes walls and towers.',
     hp: 195,
     speed: 2.7,
     damage: 24,
@@ -738,6 +748,7 @@ export const ENEMY_SPECS: Record<
   },
   caster: {
     name: 'Ash Hellcaster',
+    trait: 'Ranged caster — lobs hexes at structures from afar.',
     hp: 86,
     speed: 3.15,
     damage: 16,
@@ -751,6 +762,7 @@ export const ENEMY_SPECS: Record<
   },
   bat: {
     name: 'Shadow Fiend',
+    trait: 'Flying — soars over walls and knights.',
     hp: 68,
     speed: 5.5,
     damage: 13,
@@ -765,6 +777,7 @@ export const ENEMY_SPECS: Record<
   },
   catapult: {
     name: 'Siege Catapult',
+    trait: 'Siege — outranges towers. Hunt it down early!',
     hp: 410,
     speed: 1.85,
     damage: 48,
@@ -777,8 +790,70 @@ export const ENEMY_SPECS: Record<
     bodyColor: '#62565c',
     accentColor: '#e59d63',
   },
+  warden: {
+    name: 'Iron Warden',
+    trait: 'Armored — shrugs off 50% damage. Arcane & armor-shred pierce it.',
+    hp: 250,
+    speed: 2.35,
+    damage: 22,
+    attackRate: 0.7,
+    range: 1.7,
+    radius: 0.7,
+    goldDrop: 9,
+    scoreValue: 80,
+    armor: 0.5,
+    bodyColor: '#6f747c',
+    accentColor: '#9fd7ff',
+  },
+  hulk: {
+    name: 'Bile Hulk',
+    trait: 'Bursts into 3 Imps when slain. Splash damage shines here.',
+    hp: 330,
+    speed: 2.0,
+    damage: 30,
+    attackRate: 0.6,
+    range: 1.9,
+    radius: 0.95,
+    goldDrop: 10,
+    scoreValue: 95,
+    splitsInto: 3,
+    bodyColor: '#7d8a4f',
+    accentColor: '#e2f27a',
+  },
+  wraith: {
+    name: 'Grave Wraith',
+    trait: 'Phasing — drifts over walls & knights. Holy deals double damage.',
+    hp: 120,
+    speed: 3.7,
+    damage: 15,
+    attackRate: 1.0,
+    range: 1.5,
+    radius: 0.5,
+    goldDrop: 5,
+    scoreValue: 50,
+    phasing: true,
+    holyWeak: true,
+    bodyColor: '#8fb8b0',
+    accentColor: '#c8fff1',
+  },
+  shaman: {
+    name: 'Blood Shaman',
+    trait: 'Healer — mends nearby demons. Prioritise it!',
+    hp: 105,
+    speed: 2.9,
+    damage: 10,
+    attackRate: 0.8,
+    range: 6.5,
+    radius: 0.5,
+    goldDrop: 8,
+    scoreValue: 70,
+    healer: true,
+    bodyColor: '#8a4a4f',
+    accentColor: '#7dff9b',
+  },
   boss: {
     name: 'Brimstone Dreadlord',
+    trait: 'Boss — massive health, cleaving blows.',
     hp: 1650,
     speed: 2.15,
     damage: 58,
@@ -819,7 +894,8 @@ export const MOUNTS: LoadoutItem<MountId>[] = [
     color: '#5f6c7d',
     secondaryColor: '#d9e0e8',
     unlockStars: 3,
-    unlockHint: 'Earn 3 total Stars',
+    unlockHint: "Challenge: Win Templar's Rest",
+    unlockChallenge: 'templars_win',
   },
   {
     id: 'spider',
@@ -828,7 +904,8 @@ export const MOUNTS: LoadoutItem<MountId>[] = [
     color: '#342c47',
     secondaryColor: '#9c54d4',
     unlockStars: 5,
-    unlockHint: 'Earn 5 total Stars',
+    unlockHint: "Challenge: Win Fire & Brimstone",
+    unlockChallenge: 'fire_win',
   },
 ];
 
@@ -858,7 +935,8 @@ export const HATS: LoadoutItem<HatId>[] = [
     color: '#f5c242',
     secondaryColor: '#fff6c2',
     unlockStars: 2,
-    unlockHint: 'Earn 2 total Stars',
+    unlockHint: "Challenge: Win The Glade",
+    unlockChallenge: 'glade_win',
   },
   {
     id: 'necro',
@@ -867,7 +945,8 @@ export const HATS: LoadoutItem<HatId>[] = [
     color: '#294037',
     secondaryColor: '#3ee382',
     unlockStars: 6,
-    unlockHint: 'Earn 6 total Stars',
+    unlockHint: "Challenge: Arch-Mage (Mage Haven)",
+    unlockChallenge: 'mage_attuned',
   },
 ];
 
@@ -897,7 +976,8 @@ export const CLOAKS: LoadoutItem<CloakId>[] = [
     color: '#d99a26',
     secondaryColor: '#fff2ba',
     unlockStars: 4,
-    unlockHint: 'Earn 4 total Stars',
+    unlockHint: "Challenge: Templar's Favor",
+    unlockChallenge: 'templars_tithe',
   },
   {
     id: 'astral',
@@ -906,7 +986,8 @@ export const CLOAKS: LoadoutItem<CloakId>[] = [
     color: '#6b32a8',
     secondaryColor: '#e599ff',
     unlockStars: 7,
-    unlockHint: 'Earn 7 total Stars',
+    unlockHint: "Challenge: Unbroken Wizard (Fire & Brimstone)",
+    unlockChallenge: 'fire_hero',
   },
 ];
 
@@ -936,7 +1017,8 @@ export const WANDS: LoadoutItem<WandId>[] = [
     color: '#34d375',
     secondaryColor: '#38303b',
     unlockStars: 3,
-    unlockHint: 'Earn 3 total Stars',
+    unlockHint: "Challenge: Wild Hunt (The Glade)",
+    unlockChallenge: 'glade_camps',
   },
   {
     id: 'clockwork',
@@ -945,7 +1027,8 @@ export const WANDS: LoadoutItem<WandId>[] = [
     color: '#ff8a34',
     secondaryColor: '#665b54',
     unlockStars: 6,
-    unlockHint: 'Earn 6 total Stars',
+    unlockHint: "Challenge: Win Mage Haven",
+    unlockChallenge: 'mage_win',
   },
 ];
 
@@ -987,7 +1070,12 @@ export const DIFFICULTY_MODIFIERS: DifficultyModifier[] = [
   },
 ];
 
-function buildWaves(total: number, lanes: number, tierOffset: number): NightWave[] {
+function buildWaves(
+  total: number,
+  lanes: number,
+  tierOffset: number,
+  specials: { kind: EnemyKind; from: number; per: number }[] = []
+): NightWave[] {
   const waves: NightWave[] = [];
   const titles = [
     'Scout Skirmish',
@@ -1041,6 +1129,18 @@ function buildWaves(total: number, lanes: number, tierOffset: number): NightWave
           count: Math.max(1, Math.floor((s - 3) * 0.45)),
           lane,
           delay: 5.0,
+        });
+      }
+    }
+    for (const sp of specials) {
+      if (n < sp.from) continue;
+      const lanesFor = Math.max(1, Math.min(activeLanes, 1 + Math.floor((n - sp.from) / 2)));
+      for (let i = 0; i < lanesFor; i++) {
+        groups.push({
+          kind: sp.kind,
+          count: Math.max(1, Math.round(sp.per + (n - sp.from) * sp.per * 0.5)),
+          lane: (i + n) % lanes,
+          delay: 2.6 + i * 1.3 + (sp.kind === 'shaman' ? 2.5 : 0),
         });
       }
     }
@@ -1116,6 +1216,21 @@ export function buildEndlessWave(night: number, lanes: number): NightWave {
       });
     }
   }
+  const endlessSpecials: [EnemyKind, number][] = [
+    ['warden', 2],
+    ['shaman', 3],
+    ['hulk', 5],
+    ['wraith', 6],
+  ];
+  for (const [kind, from] of endlessSpecials) {
+    if (night < from) continue;
+    groups.push({
+      kind,
+      count: Math.max(1, Math.round(1 + (night - from) * 0.55)),
+      lane: (night + from) % lanes,
+      delay: 3 + from * 0.4,
+    });
+  }
   if (night % 4 === 0) {
     groups.push({
       kind: 'boss',
@@ -1152,6 +1267,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 5,
     starThresholds: [1800, 3100, 4400],
     dayDuration: 68,
+    twist: {
+      id: 'decrees',
+      name: 'Royal Decrees',
+      description:
+        "A guided chain of royal decrees teaches the realm. Complete each to earn bonus supplies.",
+      color: '#ebd08a',
+    },
     palette: {
       name: 'Golden Glade',
       grassA: '#b8a778',
@@ -1188,7 +1310,7 @@ export const LEVELS: LevelDef[] = [
     index: 2,
     name: "Templar's Rest",
     subtitle: 'Amber Autumn Highlands',
-    mechanicNote: 'Three sunlit approaches, ochre highlands & ancient limestone quarries.',
+    mechanicNote: 'Three sunlit approaches guarded by armored Iron Wardens.',
     totalNights: 6,
     startResources: { wood: 95, stone: 78, gold: 72 },
     startRunes: { holy: 2, arcane: 0, necrotic: 1, engineering: 1 },
@@ -1202,6 +1324,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 6,
     starThresholds: [2600, 4200, 5800],
     dayDuration: 64,
+    twist: {
+      id: 'tithe',
+      name: "Templar's Tithe",
+      description:
+        "Iron Wardens march. Survive a night without losing any building and the Templars tithe you a Holy rune + gold.",
+      color: '#f3e6a6',
+    },
     palette: {
       name: 'Autumn Highlands',
       grassA: '#bfa06e',
@@ -1231,14 +1360,14 @@ export const LEVELS: LevelDef[] = [
       nightAmbientGround: '#30293d',
       nightFog: '#2d2947',
     },
-    waves: buildWaves(6, 3, 1),
+    waves: buildWaves(6, 3, 1, [{ kind: 'warden', from: 2, per: 1 }]),
   },
   {
     id: 'mage_haven',
     index: 3,
     name: 'Mage Haven',
     subtitle: 'Sage Mesa & Ember Sea',
-    mechanicNote: 'Rich Arcane rune shrines surrounded by warm glowing thermal waters.',
+    mechanicNote: 'Rune-rich mesa surrounded by glowing thermal waters. Explore to thrive.',
     totalNights: 6,
     startResources: { wood: 100, stone: 85, gold: 85 },
     startRunes: { holy: 1, arcane: 2, necrotic: 1, engineering: 1 },
@@ -1252,6 +1381,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 7,
     starThresholds: [3200, 5100, 6900],
     dayDuration: 60,
+    twist: {
+      id: 'mana_wells',
+      name: 'Mana Wells',
+      description:
+        "Each dawn, rune crystals well up across the isle — ride out to claim them. Blood Shamans heal the horde.",
+      color: '#b98cff',
+    },
     palette: {
       name: 'Crystal Mesa',
       grassA: '#8da191',
@@ -1283,7 +1419,10 @@ export const LEVELS: LevelDef[] = [
       nightAmbientGround: '#36232e',
       nightFog: '#2d233d',
     },
-    waves: buildWaves(6, 4, 2),
+    waves: buildWaves(6, 4, 2, [
+      { kind: 'shaman', from: 2, per: 1 },
+      { kind: 'warden', from: 4, per: 1 },
+    ]),
   },
   {
     id: 'fire_and_brimstone',
@@ -1304,6 +1443,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 10,
     starThresholds: [4000, 6200, 8400],
     dayDuration: 58,
+    twist: {
+      id: 'meteor_rain',
+      name: 'Meteor Rain',
+      description:
+        "At night, burning meteors crash down on telegraphed spots, scorching buildings and demons alike. Bile Hulks split on death.",
+      color: '#ff8a4a',
+    },
     palette: {
       name: 'Volcanic Citadel',
       grassA: '#8e7767',
@@ -1335,14 +1481,18 @@ export const LEVELS: LevelDef[] = [
       nightAmbientGround: '#3d221c',
       nightFog: '#362124',
     },
-    waves: buildWaves(7, 4, 3),
+    waves: buildWaves(7, 4, 3, [
+      { kind: 'hulk', from: 2, per: 1 },
+      { kind: 'warden', from: 3, per: 1 },
+      { kind: 'shaman', from: 5, per: 1 },
+    ]),
   },
   {
     id: 'necropolis',
     index: 5,
     name: 'Necropolis',
     subtitle: 'Twilight Moor Fortress',
-    mechanicNote: 'All 4 portals active. Relentless demon & catapult finales.',
+    mechanicNote: 'All 4 portals active. Haunted moors where the fallen do not stay down.',
     totalNights: 8,
     startResources: { wood: 120, stone: 110, gold: 110 },
     startRunes: { holy: 2, arcane: 1, necrotic: 2, engineering: 1 },
@@ -1356,6 +1506,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 8,
     starThresholds: [5200, 7800, 10600],
     dayDuration: 58,
+    twist: {
+      id: 'restless_dead',
+      name: 'Restless Dead',
+      description:
+        "Demons not slain by Holy magic may rise again as Grave Wraiths that phase through walls.",
+      color: '#8ff0d6',
+    },
     palette: {
       name: 'Twilight Moor',
       grassA: '#829182',
@@ -1386,7 +1543,12 @@ export const LEVELS: LevelDef[] = [
       nightAmbientGround: '#222b33',
       nightFog: '#222e3b',
     },
-    waves: buildWaves(8, 4, 4),
+    waves: buildWaves(8, 4, 4, [
+      { kind: 'wraith', from: 1, per: 2 },
+      { kind: 'shaman', from: 3, per: 1 },
+      { kind: 'warden', from: 4, per: 1 },
+      { kind: 'hulk', from: 5, per: 1 },
+    ]),
   },
   {
     id: 'endless_spire',
@@ -1408,6 +1570,13 @@ export const LEVELS: LevelDef[] = [
     barrelCount: 8,
     starThresholds: [3500, 7500, 12500],
     dayDuration: 62,
+    twist: {
+      id: 'mutations',
+      name: 'Demonic Mutations',
+      description:
+        "Every 3rd night the horde gains a permanent stacking mutation. How long can you hold?",
+      color: '#ff6f8a',
+    },
     palette: {
       name: 'Sky-Sea Bastion',
       grassA: '#aeb07d',
@@ -1574,6 +1743,37 @@ export const DRAFT_POOL: DraftCard[] = [
     buffAmount: 0.35,
   },
   {
+    id: 'buff_range',
+    category: 'building',
+    title: 'Ley-Line Lenses',
+    subtitle: 'Tower Upgrade',
+    description: 'All Watchtowers gain +18% attack range permanently this run.',
+    accent: '#7fc8e8',
+    buffKey: 'tower_range',
+    buffAmount: 0.18,
+  },
+  {
+    id: 'buff_masonry',
+    category: 'building',
+    title: 'Master Masons',
+    subtitle: 'Wall Upgrade',
+    description: 'Stone Walls gain +50% Max HP and are fully repaired. Receive +40 Stone.',
+    accent: '#b4c2d1',
+    buffKey: 'wall_masonry',
+    buffAmount: 0.5,
+    resources: { stone: 40 },
+  },
+  {
+    id: 'buff_vigor',
+    category: 'spell',
+    title: "Archmage's Vigor",
+    subtitle: 'Wizard Upgrade',
+    description: 'Your Wizard gains +30% Max HP, heals fully, and Blink Dash recharges 20% faster.',
+    accent: '#e05858',
+    buffKey: 'hero_vitality',
+    buffAmount: 0.3,
+  },
+  {
     id: 'econ_caravan',
     category: 'economy',
     title: 'Supply Caravan',
@@ -1608,4 +1808,83 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'win_necropolis', name: 'Win Necropolis', description: 'Conquer the Necropolis.' },
   { id: 'fledgling_wizard', name: 'Fledgling Wizard', description: 'Reach Wizard Level 2 and invest a skill point.' },
   { id: 'legions_bane', name: "Legion's Bane", description: 'Slay 200 demon invaders across your runs.' },
+];
+
+export const CHALLENGES: ChallengeDef[] = [
+  { id: 'glade_win', levelId: 'glade', name: 'Defend the Glade', description: 'Win The Glade.', rewardText: 'Unlocks Sunlit Halo Crown', bonusXp: 60 },
+  { id: 'glade_camps', levelId: 'glade', name: 'Wild Hunt', description: 'Clear every demon camp and win.', rewardText: 'Unlocks Blight Scepter', bonusXp: 80 },
+  { id: 'glade_noloss', levelId: 'glade', name: 'Not a Scratch', description: 'Win without losing a single building.', rewardText: '+120 XP', bonusXp: 120 },
+  { id: 'templars_win', levelId: 'templars_rest', name: 'Templar Victory', description: "Win Templar's Rest.", rewardText: 'Unlocks Ironmane Wolf', bonusXp: 80 },
+  { id: 'templars_tithe', levelId: 'templars_rest', name: "Templar's Favor", description: 'Earn the Tithe on 3 nights in one run.', rewardText: 'Unlocks Gilded Dawn cloak', bonusXp: 90 },
+  { id: 'templars_nowalls', levelId: 'templars_rest', name: 'Open Gates', description: 'Win without building any Stone Walls.', rewardText: '+150 XP', bonusXp: 150 },
+  { id: 'mage_win', levelId: 'mage_haven', name: 'Haven Secured', description: 'Win Mage Haven.', rewardText: 'Unlocks Clockwork Blunder-Rod', bonusXp: 100 },
+  { id: 'mage_attuned', levelId: 'mage_haven', name: 'Arch-Mage', description: 'Command 4 fully attuned (3-rune) towers at once.', rewardText: 'Unlocks Wraithweaver Hood', bonusXp: 100 },
+  { id: 'mage_wells', levelId: 'mage_haven', name: 'Well Seeker', description: 'Claim 6 Mana Well crystals in one run.', rewardText: '+150 XP', bonusXp: 150 },
+  { id: 'fire_win', levelId: 'fire_and_brimstone', name: 'Through the Fire', description: 'Win Fire & Brimstone.', rewardText: 'Unlocks Dusk Spider', bonusXp: 120 },
+  { id: 'fire_hero', levelId: 'fire_and_brimstone', name: 'Unbroken Wizard', description: 'Win without your Wizard ever falling.', rewardText: 'Unlocks Astral Veil', bonusXp: 140 },
+  { id: 'fire_hard', levelId: 'fire_and_brimstone', name: 'Forged in Flame', description: 'Win with at least one harder Siege Vow active.', rewardText: '+200 XP', bonusXp: 200 },
+  { id: 'necro_win', levelId: 'necropolis', name: 'Lay Them to Rest', description: 'Conquer the Necropolis.', rewardText: '+250 XP', bonusXp: 250 },
+  { id: 'necro_holy', levelId: 'necropolis', name: 'Consecrated', description: 'Slay 40 demons with Holy-attuned towers in one run.', rewardText: '+180 XP', bonusXp: 180 },
+  { id: 'necro_keep', levelId: 'necropolis', name: 'Unfallen Keep', description: 'Win with your Castle above 75% HP.', rewardText: '+220 XP', bonusXp: 220 },
+  { id: 'endless_5', levelId: 'endless_spire', name: 'Spire Initiate', description: 'Survive 5 nights in Endless.', rewardText: '+120 XP', bonusXp: 120 },
+  { id: 'endless_10', levelId: 'endless_spire', name: 'Spire Warden', description: 'Survive 10 nights in Endless.', rewardText: '+250 XP', bonusXp: 250 },
+  { id: 'endless_15', levelId: 'endless_spire', name: 'Spire Legend', description: 'Survive 15 nights in Endless.', rewardText: '+400 XP', bonusXp: 400 },
+];
+
+export function evaluateChallenge(id: string, ctx: RunContext): boolean {
+  const v = ctx.victory;
+  switch (id) {
+    case 'glade_win':
+    case 'templars_win':
+    case 'mage_win':
+    case 'fire_win':
+    case 'necro_win':
+      return v;
+    case 'glade_camps':
+      return v && ctx.campsTotal > 0 && ctx.campsCleared >= ctx.campsTotal;
+    case 'glade_noloss':
+      return v && ctx.buildingsLost === 0;
+    case 'templars_tithe':
+      return ctx.titheEarned >= 3;
+    case 'templars_nowalls':
+      return v && ctx.wallsBuilt === 0;
+    case 'mage_attuned':
+      return ctx.maxAttunedTowers >= 4;
+    case 'mage_wells':
+      return ctx.wellsCollected >= 6;
+    case 'fire_hero':
+      return v && ctx.heroFalls === 0;
+    case 'fire_hard':
+      return v && ctx.hardModifiers > 0;
+    case 'necro_holy':
+      return ctx.holyKills >= 40;
+    case 'necro_keep':
+      return v && ctx.castleRatio > 0.75;
+    case 'endless_5':
+      return ctx.nightsSurvived >= 5;
+    case 'endless_10':
+      return ctx.nightsSurvived >= 10;
+    case 'endless_15':
+      return ctx.nightsSurvived >= 15;
+    default:
+      return false;
+  }
+}
+
+export function isLoadoutUnlocked(item: LoadoutItem<string>, challenges: string[]): boolean {
+  return !item.unlockChallenge || challenges.includes(item.unlockChallenge);
+}
+
+export interface EndlessMutation {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+export const ENDLESS_MUTATIONS: EndlessMutation[] = [
+  { id: 'thick_hide', name: 'Thick Hide', desc: 'Demons gain +25% Max HP.' },
+  { id: 'frenzy', name: 'Frenzy', desc: 'Demons move 12% faster.' },
+  { id: 'regrowth', name: 'Regrowth', desc: 'Demons regenerate 1.5% HP per second.' },
+  { id: 'iron_skin', name: 'Iron Skin', desc: 'All demons gain 15% armor.' },
+  { id: 'savagery', name: 'Savagery', desc: 'Demons deal +25% damage.' },
 ];
