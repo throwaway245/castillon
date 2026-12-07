@@ -57,6 +57,7 @@ import type {
   HudSnapshot,
   LevelDef,
   MagicSchool,
+  MinimapSnapshot,
   NightWave,
   Resources,
   RuneInventory,
@@ -411,9 +412,9 @@ export class GameEngine {
 
   // Camera
   private camTarget = new THREE.Vector3(0, 0.5, 2);
-  private camZoom = 34; // Distance from target (compact miniature diorama FOV 32)
-  private camYaw = 0.0; // Slight azimuth rotation allowed with [ / ] or middle drag
-  private menuOrbitAngle = 0.35;
+  private camZoom = 33; // Crisp isometric miniature diorama zoom (FOV 26)
+  private camYaw = 0.52; // Classic /art-style 3/4 isometric view (rotatable with [ / ] or middle drag)
+  private menuOrbitAngle = 0.58;
   private shakeMag = 0;
 
   // Input
@@ -439,6 +440,10 @@ export class GameEngine {
   private snapshotAccum = 0;
   private disposed = false;
 
+  // Cached minimap static terrain geometry per level
+  private minimapOutline: [number, number][] = [];
+  private minimapRoads: [number, number][][] = [];
+
   // Shared lightweight particle geometries
   private boxGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
   private octaGeo = new THREE.OctahedronGeometry(0.22, 0);
@@ -463,57 +468,60 @@ export class GameEngine {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
     this.renderer.setSize(w, h);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.24;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2('#c2e6f5', 0.0068);
+    this.scene.background = new THREE.Color('#446f69');
+    this.fog = new THREE.FogExp2('#446f69', 0.0042);
     this.scene.fog = this.fog;
 
-    // Tight 32° FOV creates that gorgeous handcrafted miniature toy-tabletop perspective!
-    this.camera = new THREE.PerspectiveCamera(32, w / h, 1, 320);
+    // Tight 26° FOV captures /art-style's flat-projection miniature storybook diorama look!
+    this.camera = new THREE.PerspectiveCamera(26, w / h, 1, 340);
 
     this.sky = createSkyDome();
     this.scene.add(this.sky.mesh);
 
-    this.hemiLight = new THREE.HemisphereLight('#b7e2ff', '#607a49', 0.95);
+    this.hemiLight = new THREE.HemisphereLight('#fff0cb', '#586d79', 1.38);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#fff3cf', 1.95);
-    this.sunLight.position.set(28, 44, 24);
+    this.sunLight = new THREE.DirectionalLight('#ffe0a5', 2.28);
+    this.sunLight.position.set(-22, 42, 28);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 8;
-    this.sunLight.shadow.camera.far = 135;
+    this.sunLight.shadow.camera.near = 6;
+    this.sunLight.shadow.camera.far = 140;
     const d = 44;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0007;
+    this.sunLight.shadow.bias = -0.0006;
     this.scene.add(this.sunLight);
 
-    // Cool sky rim light so flat-shaded shadowed facets pop with painterly contrast
-    this.rimLight = new THREE.DirectionalLight('#8ec5ff', 0.42);
-    this.rimLight.position.set(-28, 22, -26);
+    // Subtle cool sky rim so flat-shaded inked facets stay luminous and crisp
+    this.rimLight = new THREE.DirectionalLight('#b4cfe0', 0.28);
+    this.rimLight.position.set(28, 22, -26);
     this.scene.add(this.rimLight);
 
     this.scene.add(this.worldGroup);
     this.scene.add(this.fxGroup);
 
-    // Selection indicators
+    // Antique gold parchment selection indicators
     this.selectionRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.55, 1.85, 28),
+      new THREE.RingGeometry(1.55, 1.86, 28),
       new THREE.MeshBasicMaterial({
-        color: '#ffe066',
+        color: '#f1d994',
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.9,
         side: THREE.DoubleSide,
+        depthWrite: false,
       })
     );
     this.selectionRing.rotation.x = -Math.PI / 2;
@@ -521,12 +529,13 @@ export class GameEngine {
     this.scene.add(this.selectionRing);
 
     this.selectionRangeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.975, 1.0, 48),
+      new THREE.RingGeometry(0.978, 1.0, 56),
       new THREE.MeshBasicMaterial({
-        color: '#ffe994',
+        color: '#e8d29a',
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.42,
         side: THREE.DoubleSide,
+        depthWrite: false,
       })
     );
     this.selectionRangeRing.rotation.x = -Math.PI / 2;
@@ -673,64 +682,111 @@ export class GameEngine {
     this.spells = [
       {
         id: 'arcane_nova',
-        name: 'Arcane Nova',
+        name: 'Arcane Burst',
         hotkey: 'Q',
         level: 1,
         cooldown: 0,
         maxCooldown: 7.5,
-        color: '#c46bff',
-        desc: 'Pulse ring blasting & pushing back nearby demons.',
+        color: '#82bfdc',
+        desc: 'Pulse ring blasting & pushing back nearby invaders.',
       },
       {
         id: 'solar_smite',
-        name: 'Solar Smite',
+        name: 'Solar Mend',
         hotkey: 'E',
         level: 1,
         cooldown: 0,
         maxCooldown: 10.5,
-        color: '#f7c948',
-        desc: 'Heaven beam smiting foes & healing your Wizard + knights.',
+        color: '#e9cc74',
+        desc: 'Radiant beam smiting foes & healing your Wizard + knights.',
       },
       {
         id: 'plague_twister',
-        name: 'Plague Twister',
+        name: 'Wraith Vortex',
         hotkey: 'F',
         level: 0,
         cooldown: 0,
         maxCooldown: 13.5,
-        color: '#34d375',
-        desc: 'Summon a wandering cyclone (unlock via Morning Draft).',
+        color: '#c08acf',
+        desc: 'Summon a wandering cyclone (unlock via Dawn Blessing).',
       },
       {
         id: 'meteor_salvo',
-        name: 'Meteor Salvo',
+        name: 'Ember Salvo',
         hotkey: 'C',
         level: 0,
         cooldown: 0,
         maxCooldown: 15.0,
-        color: '#ff7b2e',
-        desc: 'Rain 4 blazing meteors onto demons (unlock via Morning Draft).',
+        color: '#d7a66d',
+        desc: 'Rain 4 blazing meteors onto foes (unlock via Dawn Blessing).',
       },
     ];
 
     this.island = createIslandDiorama(def);
     this.worldGroup.add(this.island.group);
+    this.cacheMinimapTerrain(def);
 
-    // Place central Castle Keep!
+    // Cozy lived-in starter town layout directly inspired by /art-style!
     const castle = this.spawnBuildingEntity('castle', 0, 0, 1, false);
     if (modifiers.includes('fragile_keep')) {
       castle.maxHp = Math.round(castle.maxHp * 0.7);
       castle.hp = castle.maxHp;
     }
 
-    // Starter Watchtower beside the first road so players immediately see & can socket a rune!
-    const firstLane = def.laneAngles[0];
-    const tx = Math.cos(firstLane + 0.42) * 8.6;
-    const tz = Math.sin(firstLane + 0.42) * 8.6;
-    this.spawnBuildingEntity('tower', tx, tz, 1, false);
+    const canPlaceStarter = (type: BuildingType, x: number, z: number): boolean => {
+      const r = BUILDING_DEFS[type].radius;
+      if (!isPointOnIsland(def, x, z, r + 2.4)) return false;
+      if (isPointNearRoad(def, x, z, r + 1.3)) return false;
+      if (Math.hypot(x, z - 5.2) < r + 2.1) return false; // keep front gate & draft circle clear
+      for (const b of this.buildings) {
+        if (Math.hypot(b.x - x, b.z - z) < BUILDING_DEFS[b.type].radius + r + 1.1) return false;
+      }
+      return true;
+    };
 
-    // Spawn 4 initial Villager workers
-    for (let i = 0; i < 4; i++) {
+    const placeStarterNear = (
+      type: BuildingType,
+      baseAngle: number,
+      radius: number,
+      rotY?: number
+    ): void => {
+      const offsets = [0, 0.14, -0.14, 0.28, -0.28, 0.44, -0.44, 0.62, -0.62];
+      for (const da of offsets) {
+        const a = baseAngle + da;
+        const px = Math.cos(a) * radius;
+        const pz = Math.sin(a) * radius;
+        if (canPlaceStarter(type, px, pz)) {
+          const ent = this.spawnBuildingEntity(type, px, pz, 1, false);
+          if (rotY !== undefined && type !== 'wall') {
+            ent.mesh.rotation.y = rotY;
+          }
+          return;
+        }
+      }
+    };
+
+    // 2 iconic starter Watchtowers flanking primary approach lanes (ready for rune socketing!)
+    const lane0 = def.laneAngles[0];
+    const lane1 = def.laneAngles[1 % def.laneAngles.length];
+    placeStarterNear('tower', lane0 + 0.36, 9.8);
+    placeStarterNear('tower', lane1 - 0.36, 9.8);
+
+    // 2 warm terracotta starter Cottages tucked warmly along the village plaza
+    placeStarterNear('homestead', Math.PI * 0.36, 10.8, -0.24);
+    placeStarterNear('homestead', Math.PI * 0.68, 10.6, 0.3);
+
+    // 1 charming starter Farm & Windmill nestled beside the cottages
+    placeStarterNear('mill', Math.PI * 1.18, 11.4, -0.14);
+
+    // 2 defensive Stone Wall curtain segments framing the northern flank
+    placeStarterNear('wall', Math.PI * 1.66, 9.3);
+    placeStarterNear('wall', Math.PI * 1.82, 9.3);
+
+    // Reset player-built tower telemetry after placing the 2 kingdom starter towers
+    this.towersBuilt = 0;
+
+    // Add 2 core villagers alongside the cottage workers (6 total, bustling village feel!)
+    for (let i = 0; i < 2; i++) {
       this.spawnVillager();
     }
 
@@ -1215,14 +1271,16 @@ export class GameEngine {
 
     this.island = createIslandDiorama(this.level);
     this.worldGroup.add(this.island.group);
+    this.cacheMinimapTerrain(this.level);
 
-    // Rich living mini-kingdom showcasing Castillon's iconic blue-gold art style & rune towers!
+    // Rich storybook mini-kingdom modeled after /art-style's cozy lived-in island village!
     this.spawnBuildingEntity('castle', 0, 0, 2, false);
-    const t1 = this.spawnBuildingEntity('tower', -7.2, 5.4, 2, false);
+
+    const t1 = this.spawnBuildingEntity('tower', -7.2, 5.2, 2, false);
     t1.runes = ['holy', 'holy', 'holy'];
     this.rebuildBuildingVisual(t1);
 
-    const t2 = this.spawnBuildingEntity('tower', 7.4, 5.0, 2, false);
+    const t2 = this.spawnBuildingEntity('tower', 7.4, 4.9, 2, false);
     t2.runes = ['arcane', 'arcane', 'arcane'];
     this.rebuildBuildingVisual(t2);
 
@@ -1234,24 +1292,51 @@ export class GameEngine {
     t4.runes = ['necrotic', 'necrotic', 'necrotic'];
     this.rebuildBuildingVisual(t4);
 
-    this.spawnBuildingEntity('mill', -11.5, -1.2, 2, false);
-    this.spawnBuildingEntity('homestead', 11.4, -0.5, 1, false);
-    this.spawnBuildingEntity('lumberyard', -11.2, 8.8, 3, false); // T3 blue-roofed!
-    this.spawnBuildingEntity('barracks', 11.0, 9.2, 1, false);
-    this.spawnBuildingEntity('wall', -3.6, 7.6, 1, false);
-    this.spawnBuildingEntity('wall', 3.6, 7.6, 1, false);
+    // Arc of warm terracotta cottages framing the central square
+    const menuHomes: [number, number, number][] = [
+      [-10.8, 4.2, -0.22],
+      [-5.6, 10.6, 0.3],
+      [4.8, 11.1, -0.18],
+      [11.2, 0.2, 0.26],
+      [10.2, -9.2, -0.32],
+    ];
+    for (const [hx, hz, rot] of menuHomes) {
+      if (isPointNearRoad(this.level, hx, hz, 2.3)) continue;
+      const h = this.spawnBuildingEntity('homestead', hx, hz, 1, false);
+      h.mesh.rotation.y = rot;
+    }
 
-    // Trees, rocks & glowing shrines framing the title screen!
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2 + 0.15;
-      const dist = 15.5 + (i % 3) * 3.1;
+    const mill = this.spawnBuildingEntity('mill', -11.4, -1.6, 2, false);
+    mill.mesh.rotation.y = -0.14;
+    this.spawnBuildingEntity('lumberyard', -11.2, 9.0, 2, false);
+    this.spawnBuildingEntity('barracks', 11.4, 8.6, 1, false);
+
+    // Fortified curtain wall segments framing the front & north terraces
+    const wallPts: [number, number][] = [
+      [-3.7, 7.6],
+      [3.7, 7.6],
+      [-3.5, -8.2],
+      [3.5, -8.2],
+    ];
+    for (const [wx, wz] of wallPts) {
+      if (!isPointNearRoad(this.level, wx, wz, 2.0)) {
+        this.spawnBuildingEntity('wall', wx, wz, 1, false);
+      }
+    }
+
+    // Lush /art-style perimeter grove of olive, ochre & sage inked trees
+    for (let i = 0; i < 48; i++) {
+      const ang = (i / 48) * Math.PI * 2 + (i % 2) * 0.06;
+      const edge = getIslandRadiusAtAngle(this.level, ang);
+      const dist = edge - 2.3 - (i % 3) * 2.4;
       const x = Math.cos(ang) * dist;
       const z = Math.sin(ang) * dist;
-      if (!isPointOnIsland(this.level, x, z, 2.5) || isPointNearRoad(this.level, x, z, 2.8)) continue;
+      if (!isPointOnIsland(this.level, x, z, 2.0) || isPointNearRoad(this.level, x, z, 2.7)) continue;
+      if (this.buildings.some((b) => Math.hypot(b.x - x, b.z - z) < 3.4)) continue;
       const m = createTreeMesh(this.level.palette, i);
       m.position.set(x, getTerrainHeight(x, z), z);
-      m.rotation.y = i * 1.1;
-      const sc = 0.88 + (i % 3) * 0.14;
+      m.rotation.y = i * 1.17;
+      const sc = 0.8 + (i % 4) * 0.14;
       m.scale.setScalar(sc);
       this.worldGroup.add(m);
       this.nodes.push({
@@ -1268,16 +1353,43 @@ export class GameEngine {
       });
     }
 
-    // Glowing hero mounted in front of gate
+    // Scattered warm limestone boulders & glowing teal-jade crystal outcrops
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + 0.35;
+      const dist = 13.8 + (i % 3) * 2.8;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      if (!isPointOnIsland(this.level, x, z, 2.4) || isPointNearRoad(this.level, x, z, 2.4)) continue;
+      if (this.buildings.some((b) => Math.hypot(b.x - x, b.z - z) < 3.0)) continue;
+      const isCrystal = i % 4 === 0;
+      const m = isCrystal ? createBerryBushMesh() : createRockNodeMesh(this.level.palette.rockColor);
+      m.position.set(x, getTerrainHeight(x, z), z);
+      m.rotation.y = i * 1.9;
+      m.scale.setScalar(isCrystal ? 0.95 : 0.55 + (i % 3) * 0.2);
+      this.worldGroup.add(m);
+    }
+
+    // Handsome articulated mounted Wizard & steed standing heroically before the gate
     this.heroX = 0;
     this.heroZ = 6.2;
-    this.heroRotY = 0.25;
+    this.heroRotY = 0.28;
     this.rebuildHeroMesh();
 
-    // Cheerful villagers wandering the meadow
-    for (let i = 0; i < 4; i++) this.spawnVillager();
+    // Cheerful villagers bustling through the town
+    for (let i = 0; i < 5; i++) this.spawnVillager();
 
     this.applyAtmosphere(this.menuNightBlend);
+
+    // Snap camera immediately so frame 1 showcases the kingdom right beside the title
+    const r = 52;
+    const gx = Math.sin(this.menuOrbitAngle) * r;
+    const gz = Math.cos(this.menuOrbitAngle) * r;
+    const rightX = Math.cos(this.menuOrbitAngle);
+    const rightZ = -Math.sin(this.menuOrbitAngle);
+    const shiftLeft = this.container.clientWidth > 860 ? -8.5 : 0;
+    this.camTarget.set(rightX * shiftLeft, 0.8, rightZ * shiftLeft + 0.4);
+    this.camera.position.set(gx + rightX * shiftLeft, 36.5, gz + rightZ * shiftLeft);
+    this.camera.lookAt(this.camTarget);
   }
 
   private clearWorld(): void {
@@ -1432,15 +1544,16 @@ export class GameEngine {
       });
     }
 
-    // Trees
+    // Trees — ~72% form /art-style's lush perimeter woodland framing the cliffs, keeping inner village meadow spacious!
     for (let i = 0; i < level.treeCount; i++) {
-      for (let t = 0; t < 35; t++) {
-        const pt = randPoint(10.0, 0.9);
-        if (!canPlaceProp(pt.x, pt.z, 2.35)) continue;
+      const preferRim = i < Math.floor(level.treeCount * 0.72);
+      for (let t = 0; t < 36; t++) {
+        const pt = preferRim ? randPoint(15.2, 0.94) : randPoint(11.6, 0.86);
+        if (!canPlaceProp(pt.x, pt.z, preferRim ? 2.1 : 2.65)) continue;
         const mesh = createTreeMesh(level.palette, i);
         mesh.position.set(pt.x, getTerrainHeight(pt.x, pt.z), pt.z);
         mesh.rotation.y = Math.random() * Math.PI * 2;
-        const s = 0.85 + Math.random() * 0.3;
+        const s = 0.76 + Math.random() * 0.44;
         mesh.scale.setScalar(s);
         this.worldGroup.add(mesh);
         this.nodes.push({
@@ -1561,8 +1674,9 @@ export class GameEngine {
 
     this.worldGroup.add(mesh);
 
-    const bar = createMiniBar(type === 'castle' ? 3.2 : 1.7, '#4be37d');
-    bar.group.position.set(x, y + (type === 'castle' ? 9.5 : 4.8), z);
+    const bar = createMiniBar(type === 'castle' ? 3.2 : 1.7, '#8ec99a');
+    const barY = type === 'castle' ? 8.1 : type === 'tower' ? 4.8 : 3.2;
+    bar.group.position.set(x, y + barY, z);
     this.worldGroup.add(bar.group);
 
     let maxHp = def.maxHp;
@@ -2147,7 +2261,7 @@ export class GameEngine {
   };
 
   private updateMenuDiorama(dt: number): void {
-    this.menuOrbitAngle += dt * 0.14;
+    this.menuOrbitAngle += dt * 0.055;
     const goalNight = this.loadoutFocus ? 0 : this.menuNightTarget;
     if (Math.abs(this.menuNightBlend - goalNight) > 0.002) {
       this.menuNightBlend += (goalNight - this.menuNightBlend) * Math.min(1, dt * 2.6);
@@ -2273,8 +2387,8 @@ export class GameEngine {
       iz /= ilen;
       const cos = Math.cos(this.camYaw);
       const sin = Math.sin(this.camYaw);
-      const rx = ix * cos - iz * sin;
-      const rz = ix * sin + iz * cos;
+      const rx = ix * cos + iz * sin;
+      const rz = -ix * sin + iz * cos;
       ix = rx;
       iz = rz;
     }
@@ -3346,8 +3460,12 @@ export class GameEngine {
 
       const crystal = b.mesh.userData.crystal as THREE.Object3D | undefined;
       if (crystal) {
-        crystal.rotation.y += dt * 1.8;
-        crystal.position.y += Math.sin(t * 3.4 + b.x) * 0.0028;
+        if (crystal.userData.baseY === undefined) {
+          crystal.userData.baseY = crystal.position.y;
+        }
+        crystal.rotation.y += dt * 1.15;
+        crystal.position.y =
+          (crystal.userData.baseY as number) + Math.sin(t * 2.4 + b.x * 0.7) * 0.075;
       }
 
       const spinRing = b.mesh.userData.spinRing as THREE.Object3D | undefined;
@@ -4013,7 +4131,7 @@ export class GameEngine {
 
     const cTop = new THREE.Color(p.daySkyTop).lerp(new THREE.Color(p.nightSkyTop), f);
     const cHor = new THREE.Color(p.daySkyHorizon)
-      .lerp(new THREE.Color('#ff9d66'), duskPeak * 0.55)
+      .lerp(new THREE.Color('#8c6c68'), duskPeak * 0.45)
       .lerp(new THREE.Color(p.nightSkyHorizon), f);
 
     this.sky.topColor.copy(cTop);
@@ -4021,9 +4139,12 @@ export class GameEngine {
 
     this.fog.color
       .set(p.dayFog)
-      .lerp(new THREE.Color('#e8926b'), duskPeak * 0.42)
+      .lerp(new THREE.Color('#7a6263'), duskPeak * 0.4)
       .lerp(new THREE.Color(p.nightFog), f);
-    this.fog.density = 0.0058 + f * 0.003;
+    this.fog.density = 0.0038 + f * 0.0022;
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.copy(this.fog.color);
+    }
 
     this.hemiLight.color
       .set(p.dayAmbientSky)
@@ -4031,22 +4152,23 @@ export class GameEngine {
     this.hemiLight.groundColor
       .set(p.dayAmbientGround)
       .lerp(new THREE.Color(p.nightAmbientGround), f);
-    this.hemiLight.intensity = 1.0 - f * 0.36;
+    this.hemiLight.intensity = 1.38 - f * 0.62;
 
     this.sunLight.color
       .set(p.daySunColor)
-      .lerp(new THREE.Color('#ff9854'), duskPeak * 0.65)
+      .lerp(new THREE.Color('#f0ab75'), duskPeak * 0.52)
       .lerp(new THREE.Color(p.nightMoonColor), f);
-    this.sunLight.intensity = 2.05 - f * 1.1;
+    this.sunLight.intensity = 2.28 - f * 1.46;
 
-    const sunAngle = -0.3 + f * 1.2;
+    // Warm diagonal storybook sunlight matching /art-style's shadow rhythm
+    const sunAngle = -2.22 + f * 0.85;
     this.sunLight.position.set(
-      Math.cos(sunAngle) * 34,
-      44 - duskPeak * 18 - f * 6,
-      Math.sin(sunAngle) * 26 + 22
+      Math.cos(sunAngle) * 32,
+      41 - duskPeak * 14 - f * 5,
+      Math.abs(Math.sin(sunAngle)) * 28 + 14
     );
 
-    this.rimLight.intensity = 0.42 + f * 0.25;
+    this.rimLight.intensity = 0.26 + f * 0.16;
 
     // Warm cozy emissive castle windows & point lights ramp up dramatically at night!
     for (const b of this.buildings) {
@@ -4089,19 +4211,26 @@ export class GameEngine {
   private updateCamera(dt: number): void {
     if (this.phase === 'menu') {
       if (this.loadoutFocus) {
-        // Offset close-up turntable showcase so Wizard sits cleanly beside the left Loadout drawer!
-        const goalTarget = new THREE.Vector3(this.heroX - 1.9, 1.7, this.heroZ);
+        // Close-up turntable showcase shifted cleanly right beside the left Loadout panel!
+        const goalTarget = new THREE.Vector3(this.heroX - 2.2, 1.75, this.heroZ);
         this.camTarget.lerp(goalTarget, 1 - Math.exp(-6 * dt));
-        const goalPos = new THREE.Vector3(this.heroX + 0.6, 4.2, this.heroZ + 9.4);
+        const goalPos = new THREE.Vector3(this.heroX + 0.65, 4.4, this.heroZ + 11.4);
         this.camera.position.lerp(goalPos, 1 - Math.exp(-6 * dt));
         this.camera.lookAt(this.camTarget);
       } else {
-        const r = 39;
-        const goalTarget = new THREE.Vector3(0, 1.5, 0.5);
-        this.camTarget.lerp(goalTarget, 1 - Math.exp(-4 * dt));
+        // Frame the sunlit miniature island slightly right-of-center to balance /art-style's editorial left title!
+        const r = 52;
         const gx = Math.sin(this.menuOrbitAngle) * r;
         const gz = Math.cos(this.menuOrbitAngle) * r;
-        this.camera.position.lerp(new THREE.Vector3(gx, 25.5, gz), 1 - Math.exp(-4 * dt));
+        const rightX = Math.cos(this.menuOrbitAngle);
+        const rightZ = -Math.sin(this.menuOrbitAngle);
+        const shiftLeft = this.container.clientWidth > 860 ? -8.5 : 0;
+        const goalTarget = new THREE.Vector3(rightX * shiftLeft, 0.8, rightZ * shiftLeft + 0.4);
+        this.camTarget.lerp(goalTarget, 1 - Math.exp(-4 * dt));
+        this.camera.position.lerp(
+          new THREE.Vector3(gx + rightX * shiftLeft, 36.5, gz + rightZ * shiftLeft),
+          1 - Math.exp(-4 * dt)
+        );
         this.camera.lookAt(this.camTarget);
       }
       return;
@@ -4113,11 +4242,12 @@ export class GameEngine {
     const lerpF = 1 - Math.exp(-5.5 * dt);
     this.camTarget.x += (tx - this.camTarget.x) * lerpF;
     this.camTarget.z += (tz - this.camTarget.z) * lerpF;
-    this.camTarget.y = 0.6;
+    this.camTarget.y = 0.5;
 
-    const pitch = 0.84; // ~48° crisp Thronefall/Castillon diorama angle
-    const horiz = Math.cos(pitch) * this.camZoom * 1.25;
-    const vert = Math.sin(pitch) * this.camZoom * 1.15;
+    const pitch = 0.84; // Crisp flat-feel isometric tabletop diorama angle (26° lens)
+    const lensScale = 1.24;
+    const horiz = Math.cos(pitch) * this.camZoom * 1.25 * lensScale;
+    const vert = Math.sin(pitch) * this.camZoom * 1.15 * lensScale;
 
     let sx = 0;
     let sy = 0;
@@ -4171,11 +4301,13 @@ export class GameEngine {
         c.castShadow = false;
         c.receiveShadow = false;
         (c as THREE.Mesh).material = new THREE.MeshBasicMaterial({
-          color: '#57f598',
+          color: '#8fd4a4',
           transparent: true,
-          opacity: 0.52,
+          opacity: 0.48,
           depthWrite: false,
         });
+      } else if ((c as THREE.LineSegments).isLineSegments) {
+        c.visible = false;
       }
     });
     this.previewGroup = g;
@@ -4229,7 +4361,7 @@ export class GameEngine {
       this.previewGroup.rotation.y = -Math.atan2(z, x) + Math.PI / 2;
     }
     this.previewValid = this.isPlacementValid(this.buildMode, x, z);
-    const col = this.previewValid ? '#4cf294' : '#ff4d61';
+    const col = this.previewValid ? '#8fd4a4' : '#db7b72';
     this.previewGroup.traverse((c) => {
       if ((c as THREE.Mesh).isMesh) {
         ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(col);
@@ -4413,6 +4545,10 @@ export class GameEngine {
     if (e.code === 'KeyR') this.toggleRally();
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       if (!this.buildMode) this.triggerDash();
+    }
+    if (e.code === 'KeyG' && this.draftReady && !this.draftOpen) {
+      this.openDraft();
+      return;
     }
     if (e.code === 'Space' && this.phase === 'day') {
       e.preventDefault();
@@ -4789,7 +4925,72 @@ export class GameEngine {
       campsRemaining: this.chests.filter((c) => !c.opened).length,
       shrinesRemaining: this.pickups.filter((p) => !p.collected).length,
       floatingLabels: this.projectFloatingLabels(),
+      minimap: this.buildMinimapSnapshot(),
     };
     this.callbacks.onSnapshot(snap);
+  }
+
+  private cacheMinimapTerrain(def: LevelDef): void {
+    const segs = 28;
+    const outline: [number, number][] = [];
+    for (let s = 0; s < segs; s++) {
+      const ang = (s / segs) * Math.PI * 2;
+      const r = getIslandRadiusAtAngle(def, ang);
+      outline.push([Number((Math.cos(ang) * r).toFixed(1)), Number((Math.sin(ang) * r).toFixed(1))]);
+    }
+    this.minimapOutline = outline;
+
+    this.minimapRoads = def.laneAngles.map((la) => {
+      const edgeR = getIslandRadiusAtAngle(def, la);
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= 12; i++) {
+        const dist = 3.2 + (i / 12) * (edgeR - 2.2);
+        const p = getRoadCenterPoint(la, dist);
+        pts.push([Number(p.x.toFixed(1)), Number(p.z.toFixed(1))]);
+      }
+      return pts;
+    });
+  }
+
+  private buildMinimapSnapshot(): MinimapSnapshot {
+    return {
+      islandHalfW: this.level.islandHalfW,
+      islandHalfD: this.level.islandHalfD,
+      outline: this.minimapOutline,
+      roads: this.minimapRoads,
+      hero: { x: this.heroX, z: this.heroZ, rotY: this.heroRotY },
+      buildings: this.buildings
+        .filter((b) => !b.destroyed)
+        .map((b) => ({
+          x: b.x,
+          z: b.z,
+          type: b.type,
+          color:
+            b.type === 'tower' && b.runes.length > 0
+              ? SCHOOL_META[b.runes[b.runes.length - 1]].color
+              : undefined,
+        })),
+      enemies: this.enemies
+        .filter((e) => !e.dead)
+        .map((e) => ({
+          x: e.x,
+          z: e.z,
+          isBoss: Boolean(ENEMY_SPECS[e.kind].isBoss),
+          isNeutral: e.isNeutral,
+        })),
+      shrines: this.pickups
+        .filter((p) => !p.collected)
+        .map((p) => ({ x: p.x, z: p.z, school: p.school })),
+      camps: this.chests
+        .filter((c) => !c.opened)
+        .map((c) => ({ x: c.x, z: c.z })),
+      portals: this.island
+        ? this.island.portalPositions.map((pt) => ({ x: pt.x, z: pt.z }))
+        : [],
+      trees: this.nodes
+        .filter((n) => n.kind === 'wood' && !n.depleted)
+        .map((n) => [n.x, n.z] as [number, number]),
+      camYaw: this.camYaw,
+    };
   }
 }

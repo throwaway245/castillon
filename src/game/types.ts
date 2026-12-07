@@ -35,6 +35,7 @@ export type ScreenOverlay =
   | 'loadout'
   | 'stats'
   | 'codex'
+  | 'help'
   | 'pause';
 
 export type SpellId =
@@ -396,4 +397,20 @@ export interface HudSnapshot {
   campsRemaining: number;
   shrinesRemaining: number;
   floatingLabels: FloatingLabel[];
+  minimap: MinimapSnapshot;
+}
+
+export interface MinimapSnapshot {
+  islandHalfW: number;
+  islandHalfD: number;
+  outline: [number, number][];
+  roads: [number, number][][];
+  hero: { x: number; z: number; rotY: number };
+  buildings: { x: number; z: number; type: BuildingType; color?: string }[];
+  enemies: { x: number; z: number; isBoss?: boolean; isNeutral?: boolean }[];
+  shrines: { x: number; z: number; school: MagicSchool }[];
+  camps: { x: number; z: number }[];
+  portals: { x: number; z: number }[];
+  trees: [number, number][];
+  camYaw: number;
 }

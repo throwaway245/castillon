@@ -33,10 +33,10 @@ export function App() {
     setToasts((prev) => [...prev.slice(-2), toast]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((x) => x.id !== toast.id));
-    }, 4200);
+    }, 3900);
   }, []);
 
-  // Boot the persistent live 3D miniature diorama engine once
+  // Boot the persistent live 3D storybook diorama engine once
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -65,7 +65,7 @@ export function App() {
     eng.setLoadoutFocus(overlay === 'loadout');
     const inActivePlay = snap !== null && snap.phase !== 'menu';
     if (inActivePlay) {
-      eng.setPaused(overlay === 'pause' || overlay === 'codex');
+      eng.setPaused(overlay === 'pause' || overlay === 'codex' || overlay === 'help');
     }
   }, [overlay, snap?.phase]);
 
@@ -79,7 +79,7 @@ export function App() {
         }
         return;
       }
-      if (overlay === 'pause' || overlay === 'codex') {
+      if (overlay === 'pause' || overlay === 'codex' || overlay === 'help') {
         setOverlay('none');
       } else if (!snap.buildMode && !snap.selectedBuilding && !snap.draftOpen) {
         setOverlay('pause');
@@ -138,7 +138,8 @@ export function App() {
     sound.click();
     commitProfile((p) => {
       const spent =
-        (p.stats.vitality - 1) +
+        p.stats.vitality -
+        1 +
         (p.stats.dexterity - 1) +
         (p.stats.intelligence - 1) +
         (p.stats.wisdom - 1);
@@ -156,6 +157,11 @@ export function App() {
   }, []);
 
   const inGame = Boolean(snap && snap.phase !== 'menu');
+  const isNightShell =
+    (snap?.phase === 'menu' && menuNightPreview) ||
+    snap?.phase === 'night' ||
+    snap?.phase === 'dusk';
+
   const hideHudOverlay =
     overlay !== 'none' ||
     Boolean(snap?.draftOpen) ||
@@ -169,25 +175,29 @@ export function App() {
       : null;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#162234]">
-      {/* Live Full-Viewport 3D Stylized Low-Poly Diorama Canvas */}
+    <main className={`game-shell ${isNightShell ? 'is-night' : ''}`}>
+      {/* Live Full-Viewport 3D Storybook Watercolor Diorama Canvas */}
       <div
         ref={mountRef}
-        className={`w-full h-full ${snap?.buildMode ? 'cursor-crosshair' : 'cursor-default'}`}
+        className={`game-stage ${snap?.buildMode ? 'is-building' : ''}`}
+        aria-label="Interactive Castillon fantasy castle defense world"
       />
 
+      {/* Painterly atmosphere vignette & soft moonlit night multiply wash */}
+      <div className="world-vignette" aria-hidden="true" />
+      <div className="night-wash" aria-hidden="true" />
+
       {webglError && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#121d2e] p-6 text-center">
-          <div className="cast-panel rounded-3xl p-6 max-w-md">
-            <h2 className="font-display font-black text-2xl text-amber-200 mb-2">
-              WebGL Required
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
+        <div className="overlay-screen">
+          <div className="overlay-content">
+            <div className="overlay-kicker">GRAPHICS NOTICE</div>
+            <h2>WebGL Required</h2>
+            <p className="overlay-subtitle">{webglError}</p>
           </div>
         </div>
       )}
 
-      {/* Active Gameplay Minimalist HUD */}
+      {/* Active Gameplay HUD (/art-style bronze & parchment styling) */}
       {snap && (
         <GameHUD
           snap={snap}
@@ -213,6 +223,10 @@ export function App() {
             sound.click();
             setOverlay('codex');
           }}
+          onOpenHelp={() => {
+            sound.click();
+            setOverlay('help');
+          }}
           onOpenPause={() => {
             sound.click();
             setOverlay('pause');
@@ -220,7 +234,7 @@ export function App() {
         />
       )}
 
-      {/* Selected Building / 3-Socket Elemental Rune Workbench */}
+      {/* Slide-in Building / 3-Socket Elemental Rune Panel */}
       {snap &&
         snap.selectedBuilding &&
         !hideHudOverlay &&
@@ -243,7 +257,7 @@ export function App() {
           />
         )}
 
-      {/* Morning 3-Card Draft Modal */}
+      {/* Dawn 3-Card Royal Blessing Draft Modal */}
       {snap && snap.draftOpen && snap.draftCards.length > 0 && (
         <DraftModal
           night={snap.night}
@@ -253,7 +267,7 @@ export function App() {
         />
       )}
 
-      {/* Title, Levels & Modifiers, Live 3D Loadout, RPG Stats, Codex & Pause */}
+      {/* Title, Realms Atlas, Live 3D Loadout, Wizard Stats, Codex, Field Guide & Pause */}
       <MenuOverlays
         overlay={overlay}
         inGame={inGame}
@@ -306,7 +320,7 @@ export function App() {
         onExitToMenu={handleExitToMenu}
       />
 
-      {/* Victory / Defeat Summary Modal */}
+      {/* Victory / Defeat Chronicle Modal */}
       {snap &&
         (snap.phase === 'victory' || snap.phase === 'defeat') &&
         snap.endStats && (
@@ -324,7 +338,7 @@ export function App() {
             }}
           />
         )}
-    </div>
+    </main>
   );
 }
 
