@@ -1,0 +1,1611 @@
+import type {
+  AchievementDef,
+  BuildingDef,
+  BuildingType,
+  CloakId,
+  ComputedTowerStats,
+  DifficultyModifier,
+  DraftCard,
+  EnemyKind,
+  HatId,
+  LevelDef,
+  LoadoutItem,
+  MagicSchool,
+  MountId,
+  NightWave,
+  Resources,
+  TowerRecipe,
+  WandId,
+} from './types';
+
+export const SCHOOL_META: Record<
+  MagicSchool,
+  {
+    name: string;
+    short: string;
+    color: string;
+    lightColor: string;
+    darkColor: string;
+    glow: string;
+    trait: string;
+  }
+> = {
+  holy: {
+    name: 'Holy',
+    short: 'HLY',
+    color: '#f7c948',
+    lightColor: '#fff2a6',
+    darkColor: '#a87410',
+    glow: 'rgba(247, 201, 72, 0.5)',
+    trait: 'Smites, radiant beams & healing/buff auras',
+  },
+  arcane: {
+    name: 'Arcane',
+    short: 'ARC',
+    color: '#c46bff',
+    lightColor: '#f3b8ff',
+    darkColor: '#6d23a8',
+    glow: 'rgba(196, 107, 255, 0.5)',
+    trait: 'High speed, range & prismatic laser beams',
+  },
+  necrotic: {
+    name: 'Necrotic',
+    short: 'NEC',
+    color: '#34d375',
+    lightColor: '#a6f7c6',
+    darkColor: '#136e3a',
+    glow: 'rgba(52, 211, 117, 0.5)',
+    trait: 'Curses, slows, armor shred & raging twisters',
+  },
+  engineering: {
+    name: 'Engineering',
+    short: 'ENG',
+    color: '#ff8a34',
+    lightColor: '#ffc894',
+    darkColor: '#9e410d',
+    glow: 'rgba(255, 138, 52, 0.5)',
+    trait: 'Animated catapults, splash bombs & tower golems',
+  },
+};
+
+export const SCHOOLS: MagicSchool[] = ['holy', 'arcane', 'necrotic', 'engineering'];
+
+export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
+  castle: {
+    type: 'castle',
+    name: 'Castle Keep',
+    hotkey: '',
+    shortDesc: 'Heart of your kingdom. If it falls, all is lost!',
+    cost: { wood: 0, stone: 0, gold: 0 },
+    radius: 3.1,
+    maxHp: 900,
+    maxTier: 3,
+    upgradeCostMult: 1.5,
+    income: { gold: 18 },
+    accentColor: '#3b74d9',
+  },
+  tower: {
+    type: 'tower',
+    name: 'Watchtower',
+    hotkey: '1',
+    shortDesc: '3 Rune sockets. Craft elemental magic towers!',
+    cost: { wood: 24, stone: 18, gold: 12 },
+    radius: 1.35,
+    maxHp: 220,
+    maxTier: 3,
+    upgradeCostMult: 1.65,
+    range: 13.5,
+    accentColor: '#c46bff',
+  },
+  wall: {
+    type: 'wall',
+    name: 'Stone Wall',
+    hotkey: '2',
+    shortDesc: 'Sturdy crenelated barrier to block & funnel demons.',
+    cost: { wood: 8, stone: 14, gold: 0 },
+    radius: 1.25,
+    maxHp: 420,
+    maxTier: 3,
+    upgradeCostMult: 1.5,
+    accentColor: '#d9d2c0',
+  },
+  homestead: {
+    type: 'homestead',
+    name: 'Homestead',
+    hotkey: '3',
+    shortDesc: '+2 Villager workers & Gold tax every dawn.',
+    cost: { wood: 26, stone: 6, gold: 8 },
+    radius: 1.45,
+    maxHp: 170,
+    maxTier: 3,
+    upgradeCostMult: 1.55,
+    income: { gold: 16 },
+    villagersAdded: 2,
+    accentColor: '#e56f49',
+  },
+  lumberyard: {
+    type: 'lumberyard',
+    name: 'Lumberyard',
+    hotkey: '4',
+    shortDesc: 'Produces Wood each dawn (T3 blue-roofed boost).',
+    cost: { wood: 18, stone: 8, gold: 10 },
+    radius: 1.5,
+    maxHp: 180,
+    maxTier: 3,
+    upgradeCostMult: 1.6,
+    income: { wood: 26 },
+    accentColor: '#67b952',
+  },
+  quarry: {
+    type: 'quarry',
+    name: 'Stone Quarry',
+    hotkey: '5',
+    shortDesc: 'Produces Stone each dawn (T3 blue-roofed boost).',
+    cost: { wood: 24, stone: 6, gold: 14 },
+    radius: 1.55,
+    maxHp: 210,
+    maxTier: 3,
+    upgradeCostMult: 1.6,
+    income: { stone: 22 },
+    accentColor: '#98a6b8',
+  },
+  mill: {
+    type: 'mill',
+    name: 'Windmill Silo',
+    hotkey: '6',
+    shortDesc: 'Harvests grain & berries into generous dawn Gold.',
+    cost: { wood: 28, stone: 10, gold: 12 },
+    radius: 1.55,
+    maxHp: 185,
+    maxTier: 3,
+    upgradeCostMult: 1.6,
+    income: { gold: 28 },
+    accentColor: '#f2bf49',
+  },
+  barracks: {
+    type: 'barracks',
+    name: 'Swordsman Barracks',
+    hotkey: '7',
+    shortDesc: 'Trains 3 armored Knights (rally with R).',
+    cost: { wood: 30, stone: 18, gold: 22 },
+    radius: 1.75,
+    maxHp: 280,
+    maxTier: 3,
+    upgradeCostMult: 1.65,
+    soldiersAdded: 3,
+    accentColor: '#3b74d9',
+  },
+  shrine: {
+    type: 'shrine',
+    name: 'Healing Shrine',
+    hotkey: '8',
+    shortDesc: 'Radiant marble sanctuary that heals nearby allies.',
+    cost: { wood: 14, stone: 22, gold: 24 },
+    radius: 1.3,
+    maxHp: 210,
+    maxTier: 2,
+    upgradeCostMult: 1.7,
+    range: 9.5,
+    accentColor: '#48d6c4',
+  },
+};
+
+export const BUILDABLE_TYPES: BuildingType[] = [
+  'tower',
+  'wall',
+  'homestead',
+  'lumberyard',
+  'quarry',
+  'mill',
+  'barracks',
+  'shrine',
+];
+
+const RAW_TOWER_RECIPES: TowerRecipe[] = [
+  {
+    id: 'watchtower',
+    name: 'Watchtower',
+    key: 'none',
+    exampleRunes: [],
+    style: 'arrow',
+    description: 'Reliable stone sentry firing swift iron bolts. Socket up to 3 Runes to transform it!',
+    damageMult: 1.0,
+    fireRateMult: 1.0,
+    rangeMult: 1.0,
+    splashRadius: 0,
+    slowFactor: 0,
+    armorShred: 0,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#f5e6c4',
+    roofColor: '#3b6fc9',
+    accentColor: '#d9c69e',
+    badgeText: 'Base',
+  },
+  {
+    id: 'arcane_spire',
+    name: 'Arcane Spire',
+    key: 'arcane',
+    exampleRunes: ['arcane'],
+    style: 'arcane_bolt',
+    description: 'Fires swift violet-pink bolts with extended crystalline range.',
+    damageMult: 1.15,
+    fireRateMult: 1.28,
+    rangeMult: 1.18,
+    splashRadius: 0,
+    slowFactor: 0,
+    armorShred: 0,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#d97aff',
+    roofColor: '#7b35bd',
+    accentColor: '#e99bff',
+    badgeText: 'Pure Arcane',
+  },
+  {
+    id: 'blight_mortar',
+    name: 'Blight Mortar',
+    key: 'engineering+necrotic',
+    exampleRunes: ['necrotic', 'engineering'],
+    style: 'blight_mortar',
+    description: 'Lobs volatile venom-fire bombs that explode in a slowing, armor-shredding cloud.',
+    damageMult: 1.65,
+    fireRateMult: 0.72,
+    rangeMult: 1.12,
+    splashRadius: 3.4,
+    slowFactor: 0.34,
+    armorShred: 0.25,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#84e84c',
+    roofColor: '#5c6b27',
+    accentColor: '#ff9b42',
+    badgeText: 'Necro × Eng',
+  },
+  {
+    id: 'catapult_tower',
+    name: 'Catapult Bastion',
+    key: 'engineering',
+    exampleRunes: ['engineering'],
+    style: 'catapult',
+    description: 'Swings a heavy timber catapult arm to launch explosive splash boulders.',
+    damageMult: 1.75,
+    fireRateMult: 0.62,
+    rangeMult: 1.12,
+    splashRadius: 3.0,
+    slowFactor: 0,
+    armorShred: 0,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#ff9638',
+    roofColor: '#b5561c',
+    accentColor: '#ffc27a',
+    badgeText: 'Pure Eng',
+  },
+  {
+    id: 'golem_forge',
+    name: 'Tower Golem Forge',
+    key: 'engineering+holy',
+    exampleRunes: ['holy', 'engineering'],
+    style: 'golem_forge',
+    description: 'Awakens a tanky Crystal Golem sentinel that blocks enemies & hurls bright pink-gold orbs!',
+    damageMult: 1.25,
+    fireRateMult: 0.9,
+    rangeMult: 1.0,
+    splashRadius: 1.8,
+    slowFactor: 0,
+    armorShred: 0,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 6,
+    spawnsGolem: true,
+    beamColor: '#ff7ae2',
+    roofColor: '#c98828',
+    accentColor: '#ffe07d',
+    badgeText: 'Holy × Eng',
+  },
+  {
+    id: 'necro_lantern',
+    name: 'Soul Lantern',
+    key: 'necrotic',
+    exampleRunes: ['necrotic'],
+    style: 'necro_bolt',
+    description: 'Curses foes with emerald hex-bolts that slow movement and shred armor.',
+    damageMult: 1.1,
+    fireRateMult: 1.05,
+    rangeMult: 1.05,
+    splashRadius: 0.9,
+    slowFactor: 0.35,
+    armorShred: 0.28,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#3ee382',
+    roofColor: '#216e45',
+    accentColor: '#8cf7b8',
+    badgeText: 'Pure Necro',
+  },
+  {
+    id: 'plague_vortex',
+    name: 'Plague Vortex',
+    key: 'necrotic*3',
+    exampleRunes: ['necrotic', 'necrotic', 'necrotic'],
+    style: 'twister',
+    description: 'Unleashes raging emerald twisters that swirl through crowds, dragging and shredding demons!',
+    damageMult: 1.35,
+    fireRateMult: 0.56,
+    rangeMult: 1.16,
+    splashRadius: 3.3,
+    slowFactor: 0.48,
+    armorShred: 0.4,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#2cf07d',
+    roofColor: '#175436',
+    accentColor: '#a3ffca',
+    badgeText: '3× Necrotic',
+  },
+  {
+    id: 'prism_beacon',
+    name: 'Prism Beacon',
+    key: 'arcane+holy',
+    exampleRunes: ['holy', 'arcane'],
+    style: 'laser',
+    description: 'Channels a focused golden-violet laser beam that melts armored targets & slows them.',
+    damageMult: 1.38,
+    fireRateMult: 1.32,
+    rangeMult: 1.24,
+    splashRadius: 0,
+    slowFactor: 0.22,
+    armorShred: 0.15,
+    auraSpeedBonus: 0.1,
+    auraDamageBonus: 0,
+    healPerSec: 4,
+    spawnsGolem: false,
+    beamColor: '#ff96f5',
+    roofColor: '#9c5fd6',
+    accentColor: '#ffe073',
+    badgeText: 'Holy × Arcane',
+  },
+  {
+    id: 'prismatic_obelisk',
+    name: 'Prismatic Obelisk',
+    key: 'arcane*3',
+    exampleRunes: ['arcane', 'arcane', 'arcane'],
+    style: 'laser',
+    description: 'Masterwork arcane crystal unleashing a devastating continuous prismatic laser beam!',
+    damageMult: 1.65,
+    fireRateMult: 1.6,
+    rangeMult: 1.38,
+    splashRadius: 1.2,
+    slowFactor: 0.18,
+    armorShred: 0.2,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#e85cff',
+    roofColor: '#5c1da3',
+    accentColor: '#ff9ef5',
+    badgeText: '3× Arcane',
+  },
+  {
+    id: 'radiant_belfry',
+    name: 'Radiant Belfry',
+    key: 'holy',
+    exampleRunes: ['holy'],
+    style: 'holy_bolt',
+    description: 'Fires purifying golden lances and gently mends nearby knights and your Wizard.',
+    damageMult: 1.2,
+    fireRateMult: 1.04,
+    rangeMult: 1.08,
+    splashRadius: 0.6,
+    slowFactor: 0,
+    armorShred: 0,
+    auraSpeedBonus: 0.08,
+    auraDamageBonus: 0.08,
+    healPerSec: 7,
+    spawnsGolem: false,
+    beamColor: '#ffd95e',
+    roofColor: '#d49a1e',
+    accentColor: '#fff0ad',
+    badgeText: 'Pure Holy',
+  },
+  {
+    id: 'siege_bombard',
+    name: 'Siege Bombard',
+    key: 'engineering*3',
+    exampleRunes: ['engineering', 'engineering', 'engineering'],
+    style: 'catapult',
+    description: 'Colossal clockwork catapult hurling meteoric fire-boulders with massive blast radius!',
+    damageMult: 2.9,
+    fireRateMult: 0.54,
+    rangeMult: 1.28,
+    splashRadius: 4.5,
+    slowFactor: 0,
+    armorShred: 0.25,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#ff6f21',
+    roofColor: '#8c370b',
+    accentColor: '#ffbe6b',
+    badgeText: '3× Engineering',
+  },
+  {
+    id: 'solar_sanctum',
+    name: 'Solar Sanctum',
+    key: 'holy*3',
+    exampleRunes: ['holy', 'holy', 'holy'],
+    style: 'solar_pillar',
+    description: 'Calls down heavenly sunburst pillars while inspiring nearby towers & healing allies!',
+    damageMult: 2.05,
+    fireRateMult: 0.92,
+    rangeMult: 1.22,
+    splashRadius: 3.1,
+    slowFactor: 0,
+    armorShred: 0.2,
+    auraSpeedBonus: 0.22,
+    auraDamageBonus: 0.25,
+    healPerSec: 16,
+    spawnsGolem: false,
+    beamColor: '#ffe36e',
+    roofColor: '#e0a214',
+    accentColor: '#fff9cc',
+    badgeText: '3× Holy',
+  },
+  {
+    id: 'tesla_coil',
+    name: 'Clockwork Tesla',
+    key: 'arcane+engineering',
+    exampleRunes: ['arcane', 'engineering'],
+    style: 'tesla',
+    description: 'Rapid-fire crackling arc-bolts that shock tight formations with copper-violet precision.',
+    damageMult: 1.15,
+    fireRateMult: 1.65,
+    rangeMult: 1.16,
+    splashRadius: 2.1,
+    slowFactor: 0.15,
+    armorShred: 0,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#7be3ff',
+    roofColor: '#4860a8',
+    accentColor: '#ff9d47',
+    badgeText: 'Arcane × Eng',
+  },
+  {
+    id: 'triune_spire',
+    name: 'Triune Arch-Spire',
+    key: 'triune',
+    exampleRunes: ['holy', 'arcane', 'necrotic'],
+    style: 'triune_beam',
+    description: 'Harmonizes 3 distinct magic schools into multi-target elemental rays and a tower aura!',
+    damageMult: 1.72,
+    fireRateMult: 1.24,
+    rangeMult: 1.28,
+    splashRadius: 2.0,
+    slowFactor: 0.28,
+    armorShred: 0.25,
+    auraSpeedBonus: 0.18,
+    auraDamageBonus: 0.18,
+    healPerSec: 9,
+    spawnsGolem: false,
+    beamColor: '#fff08a',
+    roofColor: '#2e7d9e',
+    accentColor: '#f7c948',
+    badgeText: '3-School',
+  },
+  {
+    id: 'twilight_aura',
+    name: 'Twilight Aura Spire',
+    key: 'holy+necrotic',
+    exampleRunes: ['holy', 'necrotic'],
+    style: 'aura_spire',
+    description: 'Radiates a powerful enhancement aura empowering nearby towers while smiting cursed foes.',
+    damageMult: 1.2,
+    fireRateMult: 1.05,
+    rangeMult: 1.15,
+    splashRadius: 1.4,
+    slowFactor: 0.25,
+    armorShred: 0.25,
+    auraSpeedBonus: 0.3,
+    auraDamageBonus: 0.28,
+    healPerSec: 10,
+    spawnsGolem: false,
+    beamColor: '#d2ff80',
+    roofColor: '#698537',
+    accentColor: '#ffe36e',
+    badgeText: 'Holy × Necro',
+  },
+  {
+    id: 'wraith_cyclone',
+    name: 'Wraith Cyclone',
+    key: 'arcane+necrotic',
+    exampleRunes: ['arcane', 'necrotic'],
+    style: 'twister',
+    description: 'Summons fast astral-emerald twisters that sweep along enemy paths and sap demon strength.',
+    damageMult: 1.18,
+    fireRateMult: 0.76,
+    rangeMult: 1.22,
+    splashRadius: 2.8,
+    slowFactor: 0.42,
+    armorShred: 0.3,
+    auraSpeedBonus: 0,
+    auraDamageBonus: 0,
+    healPerSec: 0,
+    spawnsGolem: false,
+    beamColor: '#69f0c8',
+    roofColor: '#3a5f80',
+    accentColor: '#c978ff',
+    badgeText: 'Arcane × Necro',
+  },
+];
+
+export const TOWER_RECIPES: TowerRecipe[] = [...RAW_TOWER_RECIPES].sort((a, b) =>
+  a.name.localeCompare(b.name)
+);
+
+const RECIPE_BY_KEY = new Map<string, TowerRecipe>(
+  TOWER_RECIPES.map((r) => [r.key, r])
+);
+
+export function resolveTowerRecipe(runes: MagicSchool[]): TowerRecipe {
+  if (runes.length === 0) return RECIPE_BY_KEY.get('none')!;
+  const unique = Array.from(new Set(runes)).sort();
+  if (unique.length === 1) {
+    if (runes.length >= 3) {
+      const triple = RECIPE_BY_KEY.get(`${unique[0]}*3`);
+      if (triple) return triple;
+    }
+    return RECIPE_BY_KEY.get(unique[0]) ?? RECIPE_BY_KEY.get('none')!;
+  }
+  if (unique.length === 2) {
+    const pairKey = `${unique[0]}+${unique[1]}`;
+    return RECIPE_BY_KEY.get(pairKey) ?? RECIPE_BY_KEY.get('none')!;
+  }
+  return RECIPE_BY_KEY.get('triune')!;
+}
+
+export interface GlobalBuffs {
+  towerDamage: number;
+  towerRange: number;
+  towerSpeed: number;
+  castleHp: number;
+  soldierPower: number;
+  gathererYield: number;
+  wallHp: number;
+  heroHp: number;
+}
+
+export function createDefaultBuffs(): GlobalBuffs {
+  return {
+    towerDamage: 1,
+    towerRange: 1,
+    towerSpeed: 1,
+    castleHp: 1,
+    soldierPower: 1,
+    gathererYield: 1,
+    wallHp: 1,
+    heroHp: 1,
+  };
+}
+
+export function computeTowerStats(
+  runes: MagicSchool[],
+  tier: number,
+  buffs: GlobalBuffs,
+  extraAuraDmg = 0,
+  extraAuraSpd = 0
+): ComputedTowerStats {
+  const recipe = resolveTowerRecipe(runes);
+  // Each socketed rune grants flat power scaling too (with subtle school nuance)
+  const runeCountScale = 1 + runes.length * 0.24;
+  const tierDmgScale = 1 + (tier - 1) * 0.42;
+  const tierRangeBonus = (tier - 1) * 1.4;
+
+  // Individual rune fine-tuning bonuses so 2nd/3rd duplicate rune always feels crisp
+  let extraDmg = 0;
+  let extraSpd = 0;
+  let extraRng = 0;
+  for (const r of runes) {
+    if (r === 'holy') extraDmg += 0.08;
+    if (r === 'arcane') {
+      extraSpd += 0.09;
+      extraRng += 0.05;
+    }
+    if (r === 'necrotic') extraDmg += 0.06;
+    if (r === 'engineering') extraDmg += 0.14;
+  }
+
+  const baseDamage = 20;
+  const baseFireRate = 1.15;
+  const baseRange = BUILDING_DEFS.tower.range ?? 13.5;
+
+  const damage = Math.round(
+    baseDamage *
+      recipe.damageMult *
+      runeCountScale *
+      tierDmgScale *
+      (1 + extraDmg) *
+      buffs.towerDamage *
+      (1 + extraAuraDmg)
+  );
+  const fireRate = Number(
+    (
+      baseFireRate *
+      recipe.fireRateMult *
+      (1 + extraSpd) *
+      buffs.towerSpeed *
+      (1 + extraAuraSpd)
+    ).toFixed(2)
+  );
+  const range = Number(
+    (
+      (baseRange * recipe.rangeMult * (1 + extraRng) + tierRangeBonus) *
+      buffs.towerRange
+    ).toFixed(1)
+  );
+
+  return {
+    recipe,
+    damage,
+    fireRate,
+    range,
+    splashRadius: recipe.splashRadius,
+    slowFactor: recipe.slowFactor,
+    auraBonus: Math.round(
+      ((recipe.auraDamageBonus + recipe.auraSpeedBonus) / 2) * 100
+    ),
+    healPerSec: Math.round(recipe.healPerSec * (1 + (tier - 1) * 0.35)),
+    spawnsGolem: recipe.spawnsGolem,
+  };
+}
+
+export function getUpgradeCost(type: BuildingType, currentTier: number): Resources | null {
+  const def = BUILDING_DEFS[type];
+  if (currentTier >= def.maxTier) return null;
+  if (type === 'castle') {
+    const base = currentTier === 1 ? { wood: 55, stone: 50, gold: 45 } : { wood: 95, stone: 90, gold: 85 };
+    return base;
+  }
+  const m = Math.pow(def.upgradeCostMult, currentTier);
+  return {
+    wood: Math.round(def.cost.wood * m),
+    stone: Math.round(def.cost.stone * m),
+    gold: Math.round(Math.max(10, def.cost.gold * m + 8 * currentTier)),
+  };
+}
+
+export const ENEMY_SPECS: Record<
+  EnemyKind,
+  {
+    name: string;
+    hp: number;
+    speed: number;
+    damage: number;
+    attackRate: number;
+    range: number;
+    radius: number;
+    goldDrop: number;
+    scoreValue: number;
+    flying?: boolean;
+    siege?: boolean;
+    isBoss?: boolean;
+    bodyColor: string;
+    accentColor: string;
+  }
+> = {
+  imp: {
+    name: 'Crimson Imp',
+    hp: 54,
+    speed: 4.5,
+    damage: 11,
+    attackRate: 1.1,
+    range: 1.4,
+    radius: 0.45,
+    goldDrop: 3,
+    scoreValue: 25,
+    bodyColor: '#cf3440',
+    accentColor: '#ffda54',
+  },
+  brute: {
+    name: 'Horned Brute',
+    hp: 195,
+    speed: 2.7,
+    damage: 24,
+    attackRate: 0.75,
+    range: 1.75,
+    radius: 0.72,
+    goldDrop: 7,
+    scoreValue: 65,
+    bodyColor: '#782233',
+    accentColor: '#f5b841',
+  },
+  caster: {
+    name: 'Ash Hellcaster',
+    hp: 86,
+    speed: 3.15,
+    damage: 16,
+    attackRate: 0.78,
+    range: 8.2,
+    radius: 0.5,
+    goldDrop: 6,
+    scoreValue: 55,
+    bodyColor: '#56296b',
+    accentColor: '#ff5277',
+  },
+  bat: {
+    name: 'Shadow Fiend',
+    hp: 68,
+    speed: 5.5,
+    damage: 13,
+    attackRate: 1.2,
+    range: 1.45,
+    radius: 0.48,
+    goldDrop: 5,
+    scoreValue: 45,
+    flying: true,
+    bodyColor: '#312c52',
+    accentColor: '#e85cff',
+  },
+  catapult: {
+    name: 'Siege Catapult',
+    hp: 410,
+    speed: 1.85,
+    damage: 48,
+    attackRate: 0.36,
+    range: 10.5,
+    radius: 1.25,
+    goldDrop: 18,
+    scoreValue: 160,
+    siege: true,
+    bodyColor: '#3a343b',
+    accentColor: '#ff6a26',
+  },
+  boss: {
+    name: 'Brimstone Dreadlord',
+    hp: 1650,
+    speed: 2.15,
+    damage: 58,
+    attackRate: 0.65,
+    range: 2.5,
+    radius: 1.35,
+    goldDrop: 60,
+    scoreValue: 650,
+    isBoss: true,
+    bodyColor: '#451424',
+    accentColor: '#ff7b24',
+  },
+};
+
+export const MOUNTS: LoadoutItem<MountId>[] = [
+  {
+    id: 'horse',
+    name: 'Royal Steed',
+    bonusText: 'Balanced gallop • +0% HP, 9.2 spd',
+    color: '#c98e53',
+    secondaryColor: '#54351c',
+    unlockStars: 0,
+    unlockHint: 'Starter mount',
+  },
+  {
+    id: 'owl',
+    name: 'Great Snow Owl',
+    bonusText: 'Winged glide • +18% speed, -10% HP',
+    color: '#ebe8df',
+    secondaryColor: '#7b8a9e',
+    unlockStars: 0,
+    unlockHint: 'Unlocked by default',
+  },
+  {
+    id: 'wolf',
+    name: 'Ironmane Wolf',
+    bonusText: 'Swift hunter • +14% speed, +12% wand dmg',
+    color: '#5f6c7d',
+    secondaryColor: '#d9e0e8',
+    unlockStars: 3,
+    unlockHint: 'Earn 3 total Stars',
+  },
+  {
+    id: 'spider',
+    name: 'Dusk Spider',
+    bonusText: 'Armored crawler • +45% Max HP, sturdy stance',
+    color: '#342c47',
+    secondaryColor: '#9c54d4',
+    unlockStars: 5,
+    unlockHint: 'Earn 5 total Stars',
+  },
+];
+
+export const HATS: LoadoutItem<HatId>[] = [
+  {
+    id: 'cobalt',
+    name: 'Cobalt Wizard Hat',
+    bonusText: '+10% Arcane & wand velocity',
+    color: '#2f62b8',
+    secondaryColor: '#f2bf49',
+    unlockStars: 0,
+    unlockHint: 'Starter hat',
+  },
+  {
+    id: 'emerald',
+    name: 'Emerald Harvester Hat',
+    bonusText: '+30% harvest drops from trees, stone & berries',
+    color: '#2b9956',
+    secondaryColor: '#f2bf49',
+    unlockStars: 0,
+    unlockHint: 'Unlocked by default',
+  },
+  {
+    id: 'halo',
+    name: 'Sunlit Halo Crown',
+    bonusText: 'Nearby towers gain +14% attack speed',
+    color: '#f5c242',
+    secondaryColor: '#fff6c2',
+    unlockStars: 2,
+    unlockHint: 'Earn 2 total Stars',
+  },
+  {
+    id: 'necro',
+    name: 'Wraithweaver Hood',
+    bonusText: '+24% spell damage & faster cooldowns',
+    color: '#294037',
+    secondaryColor: '#3ee382',
+    unlockStars: 6,
+    unlockHint: 'Earn 6 total Stars',
+  },
+];
+
+export const CLOAKS: LoadoutItem<CloakId>[] = [
+  {
+    id: 'sapphire',
+    name: 'Royal Sapphire',
+    bonusText: '+15 Max HP & Castle armor pride',
+    color: '#2957a8',
+    secondaryColor: '#f0c051',
+    unlockStars: 0,
+    unlockHint: 'Starter cloak',
+  },
+  {
+    id: 'crimson',
+    name: 'Crimson Valor',
+    bonusText: 'Knights gain +15% damage nearby',
+    color: '#b8323e',
+    secondaryColor: '#f5cc67',
+    unlockStars: 0,
+    unlockHint: 'Unlocked by default',
+  },
+  {
+    id: 'gilded',
+    name: 'Gilded Dawn',
+    bonusText: '+12 bonus Gold every morning',
+    color: '#d99a26',
+    secondaryColor: '#fff2ba',
+    unlockStars: 4,
+    unlockHint: 'Earn 4 total Stars',
+  },
+  {
+    id: 'astral',
+    name: 'Astral Veil',
+    bonusText: 'Blink Dash cooldown -30%',
+    color: '#6b32a8',
+    secondaryColor: '#e599ff',
+    unlockStars: 7,
+    unlockHint: 'Earn 7 total Stars',
+  },
+];
+
+export const WANDS: LoadoutItem<WandId>[] = [
+  {
+    id: 'spark',
+    name: 'Arcane Spark Wand',
+    bonusText: 'Swift balanced twin violet bolts',
+    color: '#c46bff',
+    secondaryColor: '#7a4b2a',
+    unlockStars: 0,
+    unlockHint: 'Starter wand',
+  },
+  {
+    id: 'sunfire',
+    name: 'Sunfire Staff',
+    bonusText: 'Golden bolt with small heal pulse on hit',
+    color: '#ffd54f',
+    secondaryColor: '#d9962b',
+    unlockStars: 0,
+    unlockHint: 'Unlocked by default',
+  },
+  {
+    id: 'blight',
+    name: 'Blight Scepter',
+    bonusText: 'Emerald splash orb that slows demons',
+    color: '#34d375',
+    secondaryColor: '#38303b',
+    unlockStars: 3,
+    unlockHint: 'Earn 3 total Stars',
+  },
+  {
+    id: 'clockwork',
+    name: 'Clockwork Blunder-Rod',
+    bonusText: 'Fires a punchy 3-bolt copper spread!',
+    color: '#ff8a34',
+    secondaryColor: '#665b54',
+    unlockStars: 6,
+    unlockHint: 'Earn 6 total Stars',
+  },
+];
+
+export const DIFFICULTY_MODIFIERS: DifficultyModifier[] = [
+  {
+    id: 'bountiful',
+    name: 'Bountiful Lands',
+    description: '+40% starting Wood, Stone & Gold. +1 extra starting Rune.',
+    scoreMult: 0.85,
+    positive: false,
+  },
+  {
+    id: 'swift_night',
+    name: 'Swift Night',
+    description: 'Demon invaders move 20% faster during night waves.',
+    scoreMult: 1.2,
+    positive: true,
+  },
+  {
+    id: 'iron_legion',
+    name: 'Iron Legion',
+    description: 'All enemies gain +30% Max HP.',
+    scoreMult: 1.3,
+    positive: true,
+  },
+  {
+    id: 'fragile_keep',
+    name: 'Fragile Keep',
+    description: 'Your Castle Keep has 30% less Max HP.',
+    scoreMult: 1.25,
+    positive: true,
+  },
+  {
+    id: 'blood_moon',
+    name: 'Blood Moon',
+    description: '+25% wave size — demons drop extra Runes!',
+    scoreMult: 1.4,
+    positive: true,
+  },
+];
+
+function buildWaves(total: number, lanes: number, tierOffset: number): NightWave[] {
+  const waves: NightWave[] = [];
+  const titles = [
+    'Scout Skirmish',
+    'Imp Surge',
+    'Ash & Horn',
+    'Midnight Flank',
+    'Siege Engines',
+    'Demon Vanguard',
+    'Crimson Tide',
+    'Lord of the Breach',
+  ];
+  for (let n = 1; n <= total; n++) {
+    const groups: NightWave['groups'] = [];
+    const s = n + tierOffset;
+    const activeLanes = n === 1 ? 1 : n === 2 ? Math.min(2, lanes) : Math.min(lanes, 1 + Math.floor(n / 1.4));
+    for (let i = 0; i < activeLanes; i++) {
+      const lane = (i + n - 1) % lanes;
+      groups.push({
+        kind: 'imp',
+        count: Math.round(4 + s * 2.1),
+        lane,
+        delay: i * 1.4,
+      });
+      if (n >= 2 || tierOffset >= 1) {
+        groups.push({
+          kind: 'brute',
+          count: Math.max(1, Math.floor((s - 0.5) * 0.85)),
+          lane,
+          delay: 2.2 + i * 1.6,
+        });
+      }
+      if (n >= 3) {
+        groups.push({
+          kind: 'caster',
+          count: Math.max(1, Math.floor((s - 1.5) * 0.7)),
+          lane,
+          delay: 3.4 + i * 1.2,
+        });
+      }
+      if (n >= 4 && i % 2 === 0) {
+        groups.push({
+          kind: 'bat',
+          count: Math.round(2 + s * 0.8),
+          lane,
+          delay: 1.8 + i,
+        });
+      }
+      if (n >= 5 && i === 0) {
+        groups.push({
+          kind: 'catapult',
+          count: Math.max(1, Math.floor((s - 3) * 0.45)),
+          lane,
+          delay: 5.0,
+        });
+      }
+    }
+    if (n === total) {
+      groups.push({
+        kind: 'boss',
+        count: 1,
+        lane: 0,
+        delay: 4.5,
+      });
+      if (tierOffset >= 3) {
+        groups.push({
+          kind: 'catapult',
+          count: 2,
+          lane: 1 % lanes,
+          delay: 6.5,
+        });
+      }
+    }
+    const rA = SCHOOLS[(n - 1) % 4];
+    const rB = SCHOOLS[(n + tierOffset) % 4];
+    waves.push({
+      night: n,
+      title: n === total ? 'Dreadlord Assault' : titles[(n - 1) % titles.length],
+      groups,
+      runeReward: n >= 3 ? [rA, rB] : [rA],
+    });
+  }
+  return waves;
+}
+
+export function buildEndlessWave(night: number, lanes: number): NightWave {
+  const groups: NightWave['groups'] = [];
+  const activeLanes = Math.min(lanes, night === 1 ? 2 : night <= 3 ? 3 : lanes);
+  for (let i = 0; i < activeLanes; i++) {
+    const lane = (i + night) % lanes;
+    groups.push({
+      kind: 'imp',
+      count: Math.round(5 + night * 2.4),
+      lane,
+      delay: i * 1.1,
+    });
+    if (night >= 2) {
+      groups.push({
+        kind: 'brute',
+        count: Math.round(1 + night * 0.85),
+        lane,
+        delay: 2.0 + i * 1.2,
+      });
+    }
+    if (night >= 3) {
+      groups.push({
+        kind: 'caster',
+        count: Math.round(1 + night * 0.65),
+        lane,
+        delay: 3.1 + i,
+      });
+    }
+    if (night >= 4) {
+      groups.push({
+        kind: 'bat',
+        count: Math.round(2 + night * 0.85),
+        lane,
+        delay: 1.5 + i * 0.8,
+      });
+    }
+    if (night >= 5 && i % 2 === 0) {
+      groups.push({
+        kind: 'catapult',
+        count: Math.max(1, Math.floor((night - 3) * 0.4)),
+        lane,
+        delay: 4.8 + i,
+      });
+    }
+  }
+  if (night % 4 === 0) {
+    groups.push({
+      kind: 'boss',
+      count: Math.max(1, Math.floor(night / 6)),
+      lane: night % lanes,
+      delay: 5.5,
+    });
+  }
+  return {
+    night,
+    title: night % 4 === 0 ? `Boss Surge — Night ${night}` : `Endless Tide ${night}`,
+    groups,
+    runeReward: [SCHOOLS[night % 4], SCHOOLS[(night + 2) % 4]],
+  };
+}
+
+export const LEVELS: LevelDef[] = [
+  {
+    id: 'glade',
+    index: 1,
+    name: 'The Glade',
+    subtitle: 'Sunlit Emerald Isle',
+    mechanicNote: 'Lush meadows, 2 stone bridges & rich starter rune pedestals.',
+    totalNights: 5,
+    startResources: { wood: 85, stone: 65, gold: 65 },
+    startRunes: { holy: 1, arcane: 1, necrotic: 0, engineering: 1 },
+    islandHalfW: 26,
+    islandHalfD: 24,
+    laneAngles: [0.35, Math.PI - 0.35, Math.PI * 1.5],
+    treeCount: 28,
+    rockCount: 16,
+    bushCount: 14,
+    campCount: 3,
+    barrelCount: 5,
+    starThresholds: [1800, 3100, 4400],
+    dayDuration: 62,
+    palette: {
+      name: 'Emerald Glade',
+      grassA: '#68b954',
+      grassB: '#7ac95e',
+      grassC: '#58a649',
+      plateauTop: '#80cf65',
+      pathColor: '#d9c598',
+      cliffTop: '#b09d7c',
+      cliffMid: '#8a7a62',
+      cliffBot: '#61564a',
+      waterColor: '#2aa6c4',
+      waterDeep: '#187094',
+      treeA: '#3f9642',
+      treeB: '#5ab54a',
+      treeC: '#2f7a38',
+      rockColor: '#9aa4ad',
+      daySkyTop: '#4e9be0',
+      daySkyHorizon: '#d9f0fa',
+      daySunColor: '#fff3cf',
+      dayAmbientSky: '#b7e2ff',
+      dayAmbientGround: '#607a49',
+      dayFog: '#c2e6f5',
+      nightSkyTop: '#0d1630',
+      nightSkyHorizon: '#243461',
+      nightMoonColor: '#a6c6ff',
+      nightAmbientSky: '#3b4f8c',
+      nightAmbientGround: '#1a243d',
+      nightFog: '#1a274a',
+    },
+    waves: buildWaves(5, 3, 0),
+  },
+  {
+    id: 'templars_rest',
+    index: 2,
+    name: "Templar's Rest",
+    subtitle: 'Golden Autumn Highlands',
+    mechanicNote: 'Three sunlit approaches & ancient stone quarries.',
+    totalNights: 6,
+    startResources: { wood: 90, stone: 75, gold: 70 },
+    startRunes: { holy: 2, arcane: 0, necrotic: 1, engineering: 1 },
+    islandHalfW: 27,
+    islandHalfD: 25,
+    laneAngles: [0.0, (Math.PI * 2) / 3, (Math.PI * 4) / 3],
+    treeCount: 26,
+    rockCount: 20,
+    bushCount: 12,
+    campCount: 4,
+    barrelCount: 6,
+    starThresholds: [2600, 4200, 5800],
+    dayDuration: 60,
+    palette: {
+      name: 'Autumn Highlands',
+      grassA: '#b5b84b',
+      grassB: '#c9c455',
+      grassC: '#9da341',
+      plateauTop: '#cfd164',
+      pathColor: '#e0cfa6',
+      cliffTop: '#c49d6e',
+      cliffMid: '#9c7850',
+      cliffBot: '#6e523a',
+      waterColor: '#2d8fa8',
+      waterDeep: '#1c5d75',
+      treeA: '#d97630',
+      treeB: '#e8a238',
+      treeC: '#b34c29',
+      rockColor: '#b3aba0',
+      daySkyTop: '#5b8fd6',
+      daySkyHorizon: '#fce8c5',
+      daySunColor: '#ffe7b3',
+      dayAmbientSky: '#d9e5ff',
+      dayAmbientGround: '#827345',
+      dayFog: '#f0dfbf',
+      nightSkyTop: '#141530',
+      nightSkyHorizon: '#352d5c',
+      nightMoonColor: '#bdd1ff',
+      nightAmbientSky: '#4a437d',
+      nightAmbientGround: '#241e33',
+      nightFog: '#231f42',
+    },
+    waves: buildWaves(6, 3, 1),
+  },
+  {
+    id: 'mage_haven',
+    index: 3,
+    name: 'Mage Haven',
+    subtitle: 'Crystal Mesa & Magma Moat',
+    mechanicNote: 'Rich Arcane rune shrines surrounded by glowing thermal waters.',
+    totalNights: 6,
+    startResources: { wood: 95, stone: 80, gold: 85 },
+    startRunes: { holy: 1, arcane: 2, necrotic: 1, engineering: 1 },
+    islandHalfW: 28,
+    islandHalfD: 26,
+    laneAngles: [0.45, Math.PI - 0.45, Math.PI + 0.45, -0.45],
+    treeCount: 24,
+    rockCount: 19,
+    bushCount: 11,
+    campCount: 4,
+    barrelCount: 7,
+    starThresholds: [3200, 5100, 6900],
+    dayDuration: 58,
+    palette: {
+      name: 'Crystal Mesa',
+      grassA: '#3da898',
+      grassB: '#4ec2ad',
+      grassC: '#318f82',
+      plateauTop: '#57ccb5',
+      pathColor: '#cfc6de',
+      cliffTop: '#6e6a87',
+      cliffMid: '#4f4c69',
+      cliffBot: '#34324a',
+      waterColor: '#d95829',
+      waterDeep: '#992a14',
+      waterEmissive: '#ff5d1f',
+      isLava: true,
+      treeA: '#6c5cd4',
+      treeB: '#8e6ce8',
+      treeC: '#4287b8',
+      rockColor: '#8d88ab',
+      daySkyTop: '#4c70bd',
+      daySkyHorizon: '#e8cff5',
+      daySunColor: '#ffeed9',
+      dayAmbientSky: '#d3d8ff',
+      dayAmbientGround: '#59456b',
+      dayFog: '#d8c2eb',
+      nightSkyTop: '#120d29',
+      nightSkyHorizon: '#331d52',
+      nightMoonColor: '#c9b3ff',
+      nightAmbientSky: '#4d337d',
+      nightAmbientGround: '#2e1624',
+      nightFog: '#23133b',
+    },
+    waves: buildWaves(6, 4, 2),
+  },
+  {
+    id: 'fire_and_brimstone',
+    index: 4,
+    name: 'Fire & Brimstone',
+    subtitle: 'Volcanic Obsidian Citadel',
+    mechanicNote: 'Scarce timber, abundant explosive barrels & fiery siege assaults!',
+    totalNights: 7,
+    startResources: { wood: 110, stone: 100, gold: 95 },
+    startRunes: { holy: 1, arcane: 1, necrotic: 1, engineering: 2 },
+    islandHalfW: 28,
+    islandHalfD: 26,
+    laneAngles: [0.0, Math.PI * 0.5, Math.PI, Math.PI * 1.5],
+    treeCount: 18,
+    rockCount: 24,
+    bushCount: 10,
+    campCount: 5,
+    barrelCount: 10,
+    starThresholds: [4000, 6200, 8400],
+    dayDuration: 56,
+    palette: {
+      name: 'Volcanic Citadel',
+      grassA: '#6e544d',
+      grassB: '#82645a',
+      grassC: '#59433d',
+      plateauTop: '#8c6d61',
+      pathColor: '#bda38c',
+      cliffTop: '#4a3d3d',
+      cliffMid: '#362c2e',
+      cliffBot: '#211a1d',
+      waterColor: '#f2571b',
+      waterDeep: '#ad2409',
+      waterEmissive: '#ff5214',
+      isLava: true,
+      treeA: '#bf5426',
+      treeB: '#db7d2a',
+      treeC: '#783b28',
+      rockColor: '#5c5357',
+      daySkyTop: '#6b4752',
+      daySkyHorizon: '#f5b887',
+      daySunColor: '#ffd4a6',
+      dayAmbientSky: '#f2c2a2',
+      dayAmbientGround: '#5c3128',
+      dayFog: '#dba27d',
+      nightSkyTop: '#1c0c12',
+      nightSkyHorizon: '#471a1c',
+      nightMoonColor: '#ffb599',
+      nightAmbientSky: '#632b2d',
+      nightAmbientGround: '#3d150c',
+      nightFog: '#301214',
+    },
+    waves: buildWaves(7, 4, 3),
+  },
+  {
+    id: 'necropolis',
+    index: 5,
+    name: 'Necropolis',
+    subtitle: 'Twilight Bone Fortress',
+    mechanicNote: 'All 4 portals active. Relentless demon & catapult finales.',
+    totalNights: 8,
+    startResources: { wood: 120, stone: 110, gold: 110 },
+    startRunes: { holy: 2, arcane: 1, necrotic: 2, engineering: 1 },
+    islandHalfW: 29,
+    islandHalfD: 27,
+    laneAngles: [0.3, Math.PI - 0.3, Math.PI + 0.3, -0.3],
+    treeCount: 24,
+    rockCount: 22,
+    bushCount: 12,
+    campCount: 5,
+    barrelCount: 8,
+    starThresholds: [5200, 7800, 10600],
+    dayDuration: 55,
+    palette: {
+      name: 'Haunted Necropolis',
+      grassA: '#546e6b',
+      grassB: '#63807b',
+      grassC: '#455c5a',
+      plateauTop: '#6c8a84',
+      pathColor: '#aba7b8',
+      cliffTop: '#56596e',
+      cliffMid: '#3e4154',
+      cliffBot: '#292b3b',
+      waterColor: '#256e6a',
+      waterDeep: '#154245',
+      waterEmissive: '#1e8a74',
+      treeA: '#355c59',
+      treeB: '#497a6f',
+      treeC: '#4a4769',
+      rockColor: '#818596',
+      daySkyTop: '#3c4c70',
+      daySkyHorizon: '#a8cfc8',
+      daySunColor: '#e6f7ef',
+      dayAmbientSky: '#a6cfcc',
+      dayAmbientGround: '#3c474a',
+      dayFog: '#8fb5b3',
+      nightSkyTop: '#090e1c',
+      nightSkyHorizon: '#1c333b',
+      nightMoonColor: '#9ef2e0',
+      nightAmbientSky: '#2e595e',
+      nightAmbientGround: '#141f24',
+      nightFog: '#132429',
+    },
+    waves: buildWaves(8, 4, 4),
+  },
+  {
+    id: 'endless_spire',
+    index: 6,
+    name: 'Endless Spire',
+    subtitle: 'Infinite Sky-Sea Bastion',
+    mechanicNote: 'Survive infinite scaling nights with Tier 3 blue-roofed gatherers & Boss surges!',
+    totalNights: 0,
+    isEndless: true,
+    startResources: { wood: 115, stone: 95, gold: 95 },
+    startRunes: { holy: 1, arcane: 1, necrotic: 1, engineering: 1 },
+    islandHalfW: 29,
+    islandHalfD: 27,
+    laneAngles: [0.0, Math.PI * 0.5, Math.PI, Math.PI * 1.5],
+    treeCount: 30,
+    rockCount: 22,
+    bushCount: 15,
+    campCount: 5,
+    barrelCount: 8,
+    starThresholds: [3500, 7500, 12500],
+    dayDuration: 58,
+    palette: {
+      name: 'Sky-Sea Bastion',
+      grassA: '#5eb878',
+      grassB: '#72cc88',
+      grassC: '#4da368',
+      plateauTop: '#7dd492',
+      pathColor: '#e6d8b3',
+      cliffTop: '#c4b89d',
+      cliffMid: '#968b76',
+      cliffBot: '#696257',
+      waterColor: '#2d9ee0',
+      waterDeep: '#1a68ab',
+      treeA: '#3b9963',
+      treeB: '#59bd7f',
+      treeC: '#d6a442',
+      rockColor: '#a4b2bf',
+      daySkyTop: '#3d8be0',
+      daySkyHorizon: '#e0f4ff',
+      daySunColor: '#fff5d4',
+      dayAmbientSky: '#bde3ff',
+      dayAmbientGround: '#547a5e',
+      dayFog: '#c7ebff',
+      nightSkyTop: '#0b1330',
+      nightSkyHorizon: '#233670',
+      nightMoonColor: '#b3d1ff',
+      nightAmbientSky: '#3b579c',
+      nightAmbientGround: '#192642',
+      nightFog: '#172652',
+    },
+    waves: [],
+  },
+];
+
+export const DRAFT_POOL: DraftCard[] = [
+  {
+    id: 'rune_holy_pack',
+    category: 'rune',
+    title: 'Solar Reliquary',
+    subtitle: 'Rune Satchel',
+    description: 'Receive 2 Holy Runes & 1 Arcane Rune to craft radiant spires or Prism Beacons.',
+    accent: '#f7c948',
+    runes: { holy: 2, arcane: 1 },
+  },
+  {
+    id: 'rune_arcane_pack',
+    category: 'rune',
+    title: 'Astral Geode',
+    subtitle: 'Rune Satchel',
+    description: 'Receive 2 Arcane Runes & 1 Engineering Rune for lasers or Clockwork Teslas.',
+    accent: '#c46bff',
+    runes: { arcane: 2, engineering: 1 },
+  },
+  {
+    id: 'rune_necro_pack',
+    category: 'rune',
+    title: 'Emerald Phylactery',
+    subtitle: 'Rune Satchel',
+    description: 'Receive 2 Necrotic Runes & 1 Arcane Rune to conjure raging twisters.',
+    accent: '#34d375',
+    runes: { necrotic: 2, arcane: 1 },
+  },
+  {
+    id: 'rune_eng_pack',
+    category: 'rune',
+    title: 'Artificer Crate',
+    subtitle: 'Rune Satchel',
+    description: 'Receive 2 Engineering Runes & 1 Holy Rune for catapults or Tower Golems.',
+    accent: '#ff8a34',
+    runes: { engineering: 2, holy: 1 },
+  },
+  {
+    id: 'rune_quad',
+    category: 'rune',
+    title: 'Prismatic Compass',
+    subtitle: 'Rune Satchel',
+    description: 'Receive 1 Rune of every magic school (+1 Holy, Arcane, Necrotic, Engineering).',
+    accent: '#63d2ff',
+    runes: { holy: 1, arcane: 1, necrotic: 1, engineering: 1 },
+  },
+  {
+    id: 'spell_nova',
+    category: 'spell',
+    title: 'Arcane Nova +1',
+    subtitle: 'Hero Spell [Q]',
+    description: 'Empower your ring burst with +40% blast damage & wider knockback radius.',
+    accent: '#c46bff',
+    spellId: 'arcane_nova',
+  },
+  {
+    id: 'spell_smite',
+    category: 'spell',
+    title: 'Solar Smite +1',
+    subtitle: 'Hero Spell [E]',
+    description: 'Learn or upgrade Solar Smite — drops a heaven beam that smites foes & heals allies.',
+    accent: '#f7c948',
+    spellId: 'solar_smite',
+  },
+  {
+    id: 'spell_twister',
+    category: 'spell',
+    title: 'Plague Twister',
+    subtitle: 'Hero Spell [F]',
+    description: 'Summon a wandering emerald cyclone that sucks in & shreds demon packs!',
+    accent: '#34d375',
+    spellId: 'plague_twister',
+  },
+  {
+    id: 'spell_meteor',
+    category: 'spell',
+    title: 'Meteor Salvo',
+    subtitle: 'Hero Spell [C]',
+    description: 'Rain 4 blazing clockwork meteors down onto nearby enemy clusters!',
+    accent: '#ff7b2e',
+    spellId: 'meteor_salvo',
+  },
+  {
+    id: 'buff_tower_dmg',
+    category: 'building',
+    title: 'Runic Overcharge',
+    subtitle: 'Tower Upgrade',
+    description: 'All Watchtowers deal +22% damage permanently this run.',
+    accent: '#e87bff',
+    buffKey: 'tower_damage',
+    buffAmount: 0.22,
+  },
+  {
+    id: 'buff_tower_spd',
+    category: 'building',
+    title: 'Clockwork Springs',
+    subtitle: 'Tower Upgrade',
+    description: 'All Watchtowers attack +18% faster & gain +10% range.',
+    accent: '#ff9c47',
+    buffKey: 'tower_speed',
+    buffAmount: 0.18,
+  },
+  {
+    id: 'buff_castle',
+    category: 'building',
+    title: 'Royal Bastion',
+    subtitle: 'Castle Fortify',
+    description: 'Castle Keep gains +300 Max HP and heals 50% immediately. Walls +25% HP.',
+    accent: '#4d88eb',
+    buffKey: 'castle_fortify',
+    buffAmount: 0.3,
+  },
+  {
+    id: 'buff_blades',
+    category: 'building',
+    title: 'Templar Steel',
+    subtitle: 'Army Upgrade',
+    description: 'Barracks Swordsmen & Tower Golems gain +30% HP and attack damage.',
+    accent: '#e05858',
+    buffKey: 'blade_mastery',
+    buffAmount: 0.3,
+  },
+  {
+    id: 'buff_gather',
+    category: 'economy',
+    title: 'Blue-Roof Charter',
+    subtitle: 'Economy Boost',
+    description: 'Lumberyards, Quarries & Windmills produce +35% more resources every dawn!',
+    accent: '#3b82f6',
+    buffKey: 'gatherer_yield',
+    buffAmount: 0.35,
+  },
+  {
+    id: 'econ_caravan',
+    category: 'economy',
+    title: 'Supply Caravan',
+    subtitle: 'Instant Delivery',
+    description: 'Receive +65 Wood, +55 Stone & +55 Gold straight into your Castle vaults.',
+    accent: '#f2bf49',
+    resources: { wood: 65, stone: 55, gold: 55 },
+  },
+  {
+    id: 'econ_settlers',
+    category: 'economy',
+    title: 'Eager Settlers',
+    subtitle: 'Workforce Surge',
+    description: '+3 Villager workers immediately join your kingdom, plus +35 Wood & +25 Gold.',
+    accent: '#63c458',
+    extraVillagers: 3,
+    resources: { wood: 35, gold: 25 },
+  },
+];
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'first_rune', name: 'First Rune', description: 'Socket your first Magic Rune into a Watchtower.' },
+  { id: 'fully_attuned', name: 'Fully Attuned', description: 'Fill all 3 Rune sockets on a single tower.' },
+  { id: 'camp_breaker', name: 'Camp Breaker', description: 'Clear a neutral demon camp in the wilds.' },
+  { id: 'forest_of_spires', name: 'Forest of Spires', description: 'Command 6 or more Watchtowers at once.' },
+  { id: 'fortress', name: 'Fortress', description: 'Upgrade your Castle Keep to Tier 3.' },
+  { id: 'untouchable', name: 'Untouchable', description: 'Win a level with your Castle above 90% HP.' },
+  { id: 'win_glade', name: 'Win Glade', description: 'Defend The Glade against the Dreadlord.' },
+  { id: 'win_templars', name: "Win Templar's Rest", description: "Master Templar's Rest." },
+  { id: 'win_mage_haven', name: 'Win Mage Haven', description: 'Master Mage Haven.' },
+  { id: 'win_fire', name: 'Win Fire & Brimstone', description: 'Master Fire & Brimstone.' },
+  { id: 'win_necropolis', name: 'Win Necropolis', description: 'Conquer the Necropolis.' },
+  { id: 'fledgling_wizard', name: 'Fledgling Wizard', description: 'Reach Wizard Level 2 and invest a skill point.' },
+  { id: 'legions_bane', name: "Legion's Bane", description: 'Slay 200 demon invaders across your runs.' },
+];
